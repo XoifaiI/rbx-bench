@@ -2,10 +2,8 @@
 --!optimize 2
 
 --[=[
-	State: the signals every view reads and the actions that call the Studio layer. The UI files use camelCase, as
-	Flux does. A run's status changes only through `move`, along NEXT, and views ask `can` rather than compare
-	statuses. A run that ends after another bench was picked does not take the view back. The selection follows
-	its bench's module through renames and moves
+	State: the signals every view reads and the actions that call the Studio layer. A run's status changes only
+	through `move`, along NEXT, and views ask `can`. UI files use camelCase, as Flux does
 
 	Return type: the State module table
 	Example usage:

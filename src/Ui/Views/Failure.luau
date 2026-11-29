@@ -2,10 +2,9 @@
 --!optimize 2
 
 --[=[
-	Failure: the red message under the chart when a run fails or is rejected. Its slot holds the gap above it, so
-	it grows from nothing without the panel jumping. A long message scrolls inside TALLEST, and clicking it opens
-	the bench at the line it names. Wrapped text with AutomaticSize stops at a ScrollingFrame's window, so the text's
-	height is measured by TextBounds, and the last height measured is kept while a new one is on its way
+	Failure: the red message under the chart when a run fails. It scrolls when long and opens the bench at the
+	failing line when clicked. Its height comes from TextBounds, since wrapped AutomaticSize text stops at a
+	ScrollingFrame's window
 
 	Return type: the Failure component
 	Example usage:

@@ -2,9 +2,8 @@
 --!optimize 2
 
 --[=[
-	CreateInstance: builds one Instance from its class name and a table of properties, typed off the class name so a
-	wrong property or value is a type error. Parent is set last, so listeners see the finished instance. Instances
-	lists only the classes this plugin creates
+	CreateInstance: builds an Instance from its class name and a typed table of properties, setting Parent last.
+	Instances lists the classes this plugin creates
 
 	Return type: the CreateInstance module table
 	Example usage:

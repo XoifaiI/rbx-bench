@@ -2,9 +2,8 @@
 --!optimize 2
 
 --[=[
-	BenchList: the bench list: a filter box, a button that creates a bench, and the benches grouped under their
-	folders, each folder a header that collapses what is in it. A bench row has its own run button. While a filter is
-	typed the list is flat, with each bench's whole path, so matches in any folder show
+	BenchList: the bench list: a filter, a create button, and the benches grouped under collapsible folders, each
+	with a run button. A typed filter flattens the list
 
 	Return type: the BenchList component
 	Example usage:
@@ -145,8 +144,8 @@ local function BenchList(props: { state: State.State, size: Flux.Reactive<UDim2>
 		collapsed(next)
 	end
 
-	local function indentOf(line: Flux.Node<Line>): Flux.Insets
-		return { left = Layout.Inset + line().depth * INDENT, right = ROW_BUTTON_INSET }
+	local function indentOf(line: Flux.Node<Line>): number
+		return Layout.ControlInset + line().depth * INDENT
 	end
 
 	local function FolderRow(line: Flux.Node<Line>, path: string): TextButton
@@ -159,7 +158,7 @@ local function BenchList(props: { state: State.State, size: Flux.Reactive<UDim2>
 			end,
 
 			Flux.padding(function(): Flux.Insets
-				return indentOf(line)
+				return { left = indentOf(line), right = ROW_BUTTON_INSET }
 			end),
 			Flux.list({ direction = "x", gap = Layout.GapSmall, align = "center" }),
 
@@ -185,6 +184,13 @@ local function BenchList(props: { state: State.State, size: Flux.Reactive<UDim2>
 			return state.selectedPath() == path
 		end
 
+		local function runThis()
+			if state.can("run") then
+				state.select(path)
+				state.run()
+			end
+		end
+
 		return new "TextButton" {
 			Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
 			__TAG = {
@@ -199,9 +205,9 @@ local function BenchList(props: { state: State.State, size: Flux.Reactive<UDim2>
 			end,
 
 			Flux.padding(function(): Flux.Insets
-				return indentOf(line)
+				return { left = indentOf(line) }
 			end),
-			Flux.list({ direction = "x", gap = Layout.GapSmall, align = "center" }),
+			Flux.list({ direction = "x", gap = Layout.GapSmall - ROW_BUTTON_INSET, align = "center" }),
 
 			Text({
 				text = function()
@@ -215,18 +221,26 @@ local function BenchList(props: { state: State.State, size: Flux.Reactive<UDim2>
 				Flux.flex(),
 			}),
 
-			Flux.edit(Button({
-				text = "Run",
-				Size = ROW_BUTTON,
-				enabled = function()
-					return state.can("run")
-				end,
-				onClick = function()
-					state.select(path)
-					state.run()
-				end,
-			})) {
+			new "TextButton" {
+				Name = "RunHit",
 				LayoutOrder = 2,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromScale(0, 1),
+				__TAG = { "RunHit" },
+
+				Activated = runThis,
+
+				Flux.padding({ x = ROW_BUTTON_INSET }),
+				Flux.list({ align = "center", justify = "center" }),
+
+				Button({
+					text = "Run",
+					Size = ROW_BUTTON,
+					enabled = function()
+						return state.can("run")
+					end,
+					onClick = runThis,
+				}),
 			},
 		}
 	end
@@ -260,10 +274,11 @@ local function BenchList(props: { state: State.State, size: Flux.Reactive<UDim2>
 
 		Components.Scroller({
 			Name = "Entries",
-			Size = UDim2.fromScale(1, 0),
-			VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+			Size = UDim2.new(1, Layout.ScrollBar + Layout.ScrollGap, 0, 0),
+			VerticalScrollBarInset = Enum.ScrollBarInset.Always,
 
 			Flux.flex(),
+			Flux.padding({ right = Layout.ScrollGap }),
 			Flux.list({ gap = ROW_GAP }),
 
 			Flux.forKey(shown, function(line: Line)

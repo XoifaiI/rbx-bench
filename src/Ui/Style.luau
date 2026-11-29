@@ -2,9 +2,8 @@
 --!optimize 2
 
 --[=[
-	Style: everything the panel looks like, as one Roblox StyleSheet: color tokens, and rules that apply them by tag.
-	Views set no color except a case's own, which they ask for here. `claim` must run before anything is created.
-	BODY, STRONG and SMALL_STRONG are the fonts the Text, TextStrong and TextSmall tags give, for measuring text
+	Style: everything the panel looks like, as one StyleSheet of color tokens and tag rules. Views set no color
+	except a case's own, which they ask for here. `claim` must run before anything is created
 
 	Return type: the Style module table
 	Example usage:
@@ -41,6 +40,7 @@ local REGULAR = Font.new(ROBOTO, Enum.FontWeight.Regular)
 local MEDIUM = Font.new(ROBOTO, Enum.FontWeight.Medium)
 local BODY_SIZE = 16
 local SMALL_SIZE = 14
+local TITLE_SIZE = 18
 
 local ACCENT_HUE = 255
 local GOOD_HUE = 148
@@ -55,12 +55,15 @@ local SERIES_CHROMA = 0.26
 local SERIES_TONE_DARK = 74
 local SERIES_TONE_LIGHT = 46
 
-local SPAN_TONES = { 0, 24, 12, 36, 6, 30, 18, 42 }
+local SPAN_TONES = { 0, 10, 5, 15, 2, 12, 7, 17 }
 local REST_POSITION = 0
 local REST_CHROMA = 0.05
-local REST_TONE_DARK = 30
-local REST_TONE_LIGHT = 84
-local PALE_FROM_TONE = 58
+local REST_TONE_DARK = 62
+local REST_TONE_LIGHT = 40
+local INK_DARK_THEME = Color3.new(0, 0, 0)
+local INK_LIGHT_THEME = Color3.new(1, 1, 1)
+local BADGE_TONE = 46
+local FULL_CHROMA = 0.4
 
 local FLUX_PAINTED = { "BackgroundColor3", "BorderColor3", "TextColor3", "Font", "ScrollBarImageColor3" }
 
@@ -83,16 +86,14 @@ local TOKENS: { [string]: Token } = {
 	TextDim = { chroma = MUTED, dark = 78, light = 35 },
 	Line = { chroma = NEUTRAL, dark = 22, light = 88 },
 	Handle = { chroma = NEUTRAL, dark = 45, light = 70 },
-	InkDeep = { chroma = NEUTRAL, dark = 8, light = 8 },
-	InkPale = { chroma = NEUTRAL, dark = 100, light = 100 },
 	Good = { chroma = VIVID, hue = GOOD_HUE, dark = 30, light = 90 },
 	OnGood = { chroma = VIVID, hue = GOOD_HUE, dark = 90, light = 10 },
 	Bad = { chroma = VIVID, hue = BAD_HUE, dark = 30, light = 90 },
 	OnBad = { chroma = VIVID, hue = BAD_HUE, dark = 90, light = 10 },
-	Slower = { chroma = SERIES_CHROMA, hue = BAD_HUE, dark = 58, light = 50 },
-	OnSlower = { chroma = NEUTRAL, dark = 100, light = 100 },
-	Faster = { chroma = SERIES_CHROMA, hue = GOOD_HUE, dark = 70, light = 44 },
-	OnFaster = { chroma = NEUTRAL, dark = 8, light = 100 },
+	Faster = { chroma = FULL_CHROMA, hue = GOOD_HUE, dark = BADGE_TONE, light = BADGE_TONE },
+	Slower = { chroma = FULL_CHROMA, hue = BAD_HUE, dark = BADGE_TONE, light = BADGE_TONE },
+	Baseline = { chroma = FULL_CHROMA, hue = ACCENT_HUE, dark = BADGE_TONE, light = BADGE_TONE },
+	OnBadge = { chroma = NEUTRAL, dark = 100, light = 100 },
 }
 
 local RULES: { Rule } = {
@@ -120,7 +121,7 @@ local RULES: { Rule } = {
 	{ selector = ".TextDim", priority = 2, properties = { TextColor3 = "$TextDim" } },
 	{ selector = ".TextSmall", priority = 2, properties = { TextSize = SMALL_SIZE } },
 	{ selector = ".TextStrong", priority = 2, properties = { FontFace = MEDIUM } },
-	{ selector = ".TextTitle", priority = 2, properties = { FontFace = MEDIUM, TextSize = 18 } },
+	{ selector = ".TextTitle", priority = 2, properties = { FontFace = MEDIUM, TextSize = TITLE_SIZE } },
 
 	{
 		selector = ".Button, .Field",
@@ -165,10 +166,10 @@ local RULES: { Rule } = {
 	{
 		selector = ".BadgeAccent",
 		priority = 4,
-		properties = { BackgroundColor3 = "$Accent", TextColor3 = "$OnAccent" },
+		properties = { BackgroundColor3 = "$Baseline", TextColor3 = "$OnBadge" },
 	},
-	{ selector = ".BadgeGood", priority = 4, properties = { BackgroundColor3 = "$Faster", TextColor3 = "$OnFaster" } },
-	{ selector = ".BadgeBad", priority = 4, properties = { BackgroundColor3 = "$Slower", TextColor3 = "$OnSlower" } },
+	{ selector = ".BadgeGood", priority = 4, properties = { BackgroundColor3 = "$Faster", TextColor3 = "$OnBadge" } },
+	{ selector = ".BadgeBad", priority = 4, properties = { BackgroundColor3 = "$Slower", TextColor3 = "$OnBadge" } },
 	{
 		selector = ".BadgeNeutral",
 		priority = 4,
@@ -185,16 +186,18 @@ local RULES: { Rule } = {
 	{ selector = ".Grip", priority = 1, properties = { BackgroundTransparency = 0, BackgroundColor3 = "$Handle" } },
 	{ selector = ".Splitter:Hover > .Grip", priority = 2, properties = { BackgroundColor3 = "$TextDim" } },
 	{ selector = ".GripDragging", priority = 3, properties = { BackgroundColor3 = "$Accent" } },
+	{ selector = ".RunHit:Hover > .Button", priority = 2, properties = { BackgroundColor3 = "$ControlHover" } },
+	{ selector = ".StripBar", priority = 1, properties = { BackgroundTransparency = 0, BackgroundColor3 = "$Handle" } },
+	{ selector = ".StripBar::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 4) } },
+	{ selector = ".StripColumn:Hover > .StripBar", priority = 2, properties = { BackgroundColor3 = "$TextDim" } },
+	{ selector = ".StripBarSelected", priority = 3, properties = { BackgroundColor3 = "$Accent" } },
 	{
-		selector = ".StripColumn:Hover",
-		priority = 2,
-		properties = { BackgroundTransparency = 0, BackgroundColor3 = "$ControlHover" },
+		selector = ".StripColumn:Hover > .StripBarSelected",
+		priority = 4,
+		properties = { BackgroundColor3 = "$AccentHover" },
 	},
-	{ selector = ".StripColumn::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 4) } },
 	{ selector = ".Grip::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 2) } },
 
-	{ selector = ".TextOnPale", priority = 2, properties = { TextColor3 = "$InkDeep" } },
-	{ selector = ".TextOnDeep", priority = 2, properties = { TextColor3 = "$InkPale" } },
 	{
 		selector = ".Scrim",
 		priority = 1,
@@ -204,6 +207,7 @@ local RULES: { Rule } = {
 
 local Style = {}
 
+Style.TITLE = table.freeze({ font = MEDIUM, size = TITLE_SIZE }) :: TextStyle
 Style.BODY = table.freeze({ font = REGULAR, size = BODY_SIZE }) :: TextStyle
 Style.STRONG = table.freeze({ font = MEDIUM, size = BODY_SIZE }) :: TextStyle
 Style.SMALL_STRONG = table.freeze({ font = MEDIUM, size = SMALL_SIZE }) :: TextStyle
@@ -222,8 +226,7 @@ end
 
 local function tokenColor(token: Token, isDark: boolean): Color3
 	local tone = if isDark then token.dark else token.light
-	local fadeToWhite = 0.9 * (1 - lightnessOf(tone)) + 0.05
-	return colorAt(token.hue or ACCENT_HUE, math.min(token.chroma, fadeToWhite), tone)
+	return colorAt(token.hue or ACCENT_HUE, token.chroma, tone)
 end
 
 local function seriesColor(index: number, isDark: boolean): Color3
@@ -237,7 +240,7 @@ local function spanTone(position: number, isDark: boolean): number
 	end
 
 	local step = SPAN_TONES[(position - 1) % #SPAN_TONES + 1]
-	return if isDark then SERIES_TONE_DARK - step else SERIES_TONE_LIGHT + step
+	return if isDark then SERIES_TONE_DARK - step else SERIES_TONE_LIGHT - step
 end
 
 function Style.claim()
@@ -284,16 +287,17 @@ function Style.seriesAt(index: number, isDark: boolean): Color3
 	return seriesColor(index, isDark)
 end
 
-function Style.spanColor(index: number, position: number, isDark: boolean): Color3
-	local tone = spanTone(position, isDark)
-	local lightness = lightnessOf(tone)
-	local chroma = if position == REST_POSITION then REST_CHROMA else SERIES_CHROMA
-	local inGamut = math.min(chroma, lightness * 0.5, 0.9 * (1 - lightness) + 0.05)
-	return colorAt(SERIES_HUES[(index - 1) % #SERIES_HUES + 1], inGamut, tone)
+local function seriesHue(index: number): number
+	return SERIES_HUES[(index - 1) % #SERIES_HUES + 1]
 end
 
-function Style.spanTextTag(position: number, isDark: boolean): string
-	return if spanTone(position, isDark) >= PALE_FROM_TONE then "TextOnPale" else "TextOnDeep"
+function Style.spanColor(index: number, position: number, isDark: boolean): Color3
+	local chroma = if position == REST_POSITION then REST_CHROMA else SERIES_CHROMA
+	return colorAt(seriesHue(index), chroma, spanTone(position, isDark))
+end
+
+function Style.spanTextColor(isDark: boolean): Color3
+	return if isDark then INK_DARK_THEME else INK_LIGHT_THEME
 end
 
 return Style

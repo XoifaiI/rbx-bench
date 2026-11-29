@@ -2,11 +2,8 @@
 --!optimize 2
 
 --[=[
-	TextBounds: how much room text takes, measured by TextService:GetTextBoundsAsync: the width of one line, or the
-	height of text wrapped to a width. A measurement is nil until it returns. Measuring starts after the read that
-	asked for it, and what returned is announced once a frame, so readers run again once a frame, not once a text.
-	Results are kept per style, wrap width and text, all dropped once MOST_KEPT are held. Text that cannot be
-	measured counts as too big for any room
+	TextBounds: how much room text takes, measured by TextService. A measurement is nil until it returns, and
+	readers run again at most once a frame as results arrive
 
 	Return type: the TextBounds module table
 	Example usage:

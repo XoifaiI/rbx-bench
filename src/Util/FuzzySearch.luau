@@ -3,8 +3,8 @@
 --!optimize 2
 
 --[=[
-	FuzzySearch: filters names by typed text, best match first, and forgives a few typos when no name holds the text. A
-	lower score is a better match
+	FuzzySearch: filters names by typed text, best match first, forgiving a few typos when no name holds the
+	text. A lower score is a better match
 
 	Return type: the FuzzySearch module table
 	Example usage:
@@ -19,7 +19,11 @@ local IN_ORDER = 3 * TIER
 local NEAR_MISS = 4 * TIER
 
 local MID_WORD = TIER / 2
+local ENDS_MID_WORD = TIER / 2
+local PER_INSIDE = 128
 local PER_EDIT = 256
+local NOT_A_SWAP = PER_EDIT / 2
+local MID_WORD_MISS = PER_EDIT / 4
 
 local ONE_EDIT_FROM = 3
 local TWO_EDITS_FROM = 8
@@ -65,7 +69,15 @@ local function StartsWord(Before: number, Here: number): boolean
 	return (Here == DIGIT) ~= (Before == DIGIT)
 end
 
-local function InOrderSpan(Text: string, TextLength: number, Name: string, NameLength: number): number?
+local function EndsWord(Name: string, Last: number, NameLength: number): boolean
+	if Last >= NameLength then
+		return true
+	end
+	local Next = ClassOf(string.byte(Name, Last + 1))
+	return Next == OTHER or StartsWord(ClassOf(string.byte(Name, Last)), Next)
+end
+
+local function InOrderCost(Text: string, TextLength: number, Name: string, Lowered: string, NameLength: number): number?
 	local Matched = 0
 	local Last = 0
 	while Matched < TextLength do
@@ -73,20 +85,27 @@ local function InOrderSpan(Text: string, TextLength: number, Name: string, NameL
 		if Last > NameLength then
 			return nil
 		end
-		if string.byte(Name, Last) == string.byte(Text, Matched + 1) then
+		if string.byte(Lowered, Last) == string.byte(Text, Matched + 1) then
 			Matched += 1
 		end
 	end
 
 	local First = Last
 	local Unmatched = TextLength
+	local Inside = 0
 	while Unmatched > 0 do
-		if string.byte(Name, First) == string.byte(Text, Unmatched) then
+		if string.byte(Lowered, First) == string.byte(Text, Unmatched) then
 			Unmatched -= 1
+			local Before = if First > 1 then ClassOf(string.byte(Name, First - 1)) else OTHER
+			if not StartsWord(Before, ClassOf(string.byte(Name, First))) then
+				Inside += 1
+			end
 		end
 		First -= 1
 	end
-	return Last - First
+
+	local Skipped = Last - First - TextLength
+	return math.min(Inside, TIER // PER_INSIDE - 1) * PER_INSIDE + math.min(Skipped, PER_INSIDE - 1)
 end
 
 local function MatchScore(Text: string, TextLength: number, Name: string, Lowered: string): number?
@@ -94,7 +113,11 @@ local function MatchScore(Text: string, TextLength: number, Name: string, Lowere
 
 	local Found = string.find(Lowered, Text, 1, true)
 	if Found == 1 then
-		return if NameLength == TextLength then EXACT else BEGINS + math.min(NameLength - TextLength, TIER - 1)
+		if NameLength == TextLength then
+			return EXACT
+		end
+		local Ending = if EndsWord(Name, TextLength, NameLength) then 0 else ENDS_MID_WORD
+		return BEGINS + Ending + math.min(NameLength - TextLength, ENDS_MID_WORD - 1)
 	end
 	if Found then
 		local At: number? = Found
@@ -107,9 +130,9 @@ local function MatchScore(Text: string, TextLength: number, Name: string, Lowere
 		return HOLDS + MID_WORD + math.min(Found, MID_WORD - 1)
 	end
 
-	local Span = InOrderSpan(Text, TextLength, Lowered, NameLength)
-	if Span then
-		return IN_ORDER + math.min(Span - TextLength, TIER - 1)
+	local Cost = InOrderCost(Text, TextLength, Name, Lowered, NameLength)
+	if Cost then
+		return IN_ORDER + Cost
 	end
 	return nil
 end
@@ -123,7 +146,7 @@ local function SetMasks(Text: string, TextLength: number)
 	end
 end
 
-local function EditsToBegin(TextLength: number, Lowered: string, Start: number, Stop: number): number
+local function EditsFrom(TextLength: number, Lowered: string, Start: number, Stop: number, SkipCost: number): number
 	local Masks = MASKS
 	local ToTopBit = 2 ^ (32 - TextLength)
 
@@ -141,7 +164,7 @@ local function EditsToBegin(TextLength: number, Lowered: string, Start: number, 
 		Edits += bit32.rshift(Grows * ToTopBit, 31) - bit32.rshift(Shrinks * ToTopBit, 31)
 		Fewest = math.min(Fewest, Edits)
 
-		Grows = bit32.bor(bit32.lshift(Grows, 1), 1)
+		Grows = bit32.bor(bit32.lshift(Grows, 1), SkipCost)
 		Shrinks = bit32.lshift(Shrinks, 1)
 		Rises = bit32.bor(Shrinks, bit32.bnot(bit32.bor(Unchanged, Grows)))
 		Falls = bit32.band(Grows, Unchanged)
@@ -160,9 +183,38 @@ local function CanBeginNear(Lowered: string, NameLength: number, Start: number, 
 	return false
 end
 
-local function NearMissScore(TextLength: number, Limit: number, Name: string, Lowered: string): number?
+local function IsOneSwapAt(Text: string, TextLength: number, Lowered: string, Start: number): boolean
+	local IsSwapped = false
+	local Index = 1
+	while Index <= TextLength do
+		local Letter = string.byte(Lowered, Start + Index - 1)
+		if Letter == string.byte(Text, Index) then
+			Index += 1
+			continue
+		end
+		if IsSwapped then
+			return false
+		end
+		local IsSwap = Letter == string.byte(Text, Index + 1)
+			and string.byte(Lowered, Start + Index) == string.byte(Text, Index)
+		if Index == TextLength or not IsSwap then
+			return false
+		end
+		IsSwapped = true
+		Index += 2
+	end
+	return IsSwapped
+end
+
+local function NearMissScore(Text: string, TextLength: number, Limit: number, Name: string, Lowered: string): number?
 	local NameLength = string.len(Lowered)
-	local Best: number? = nil
+	local Edits = EditsFrom(TextLength, Lowered, 1, NameLength, 0)
+	if Edits > Limit then
+		return nil
+	end
+
+	local Place = MID_WORD_MISS
+	local IsSwap = false
 	local Word = 0
 	local Before = OTHER
 	for Start = 1, NameLength do
@@ -172,16 +224,19 @@ local function NearMissScore(TextLength: number, Limit: number, Name: string, Lo
 		if IsStart then
 			Word += 1
 		end
-		if IsStart and CanBeginNear(Lowered, NameLength, Start, Limit) then
+		if Edits == 1 and not IsSwap then
+			IsSwap = IsOneSwapAt(Text, TextLength, Lowered, Start)
+		end
+		if IsStart and Place == MID_WORD_MISS and CanBeginNear(Lowered, NameLength, Start, Limit) then
 			local Stop = math.min(Start + TextLength + Limit - 1, NameLength)
-			local Edits = EditsToBegin(TextLength, Lowered, Start, Stop)
-			if Edits <= Limit then
-				local Score = NEAR_MISS + Edits * PER_EDIT + math.min(Word, PER_EDIT - 1)
-				Best = if Best then math.min(Best, Score) else Score
+			if EditsFrom(TextLength, Lowered, Start, Stop, 1) == Edits then
+				Place = math.min(Word, MID_WORD_MISS - 1)
 			end
 		end
 	end
-	return Best
+
+	local Swap = if IsSwap then 0 else NOT_A_SWAP
+	return NEAR_MISS + Edits * PER_EDIT + Swap + Place
 end
 
 function FuzzySearch.Score(Text: string, Name: string): number?
@@ -196,7 +251,7 @@ function FuzzySearch.Score(Text: string, Name: string): number?
 	end
 
 	SetMasks(Typed, TypedLength)
-	return NearMissScore(TypedLength, Limit, Name, Lowered)
+	return NearMissScore(Typed, TypedLength, Limit, Name, Lowered)
 end
 
 function FuzzySearch.Search(Text: string, Names: { string }): { number }
@@ -234,7 +289,7 @@ function FuzzySearch.Search(Text: string, Names: { string }): { number }
 	if not IsHeld and Limit > 0 then
 		SetMasks(Typed, TypedLength)
 		for Position, Index in Unmatched do
-			local Score = NearMissScore(TypedLength, Limit, Names[Index], UnmatchedLowered[Position])
+			local Score = NearMissScore(Typed, TypedLength, Limit, Names[Index], UnmatchedLowered[Position])
 			if Score then
 				table.insert(Keys, Score * Stride + Index)
 			end

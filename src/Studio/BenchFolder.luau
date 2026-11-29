@@ -2,13 +2,9 @@
 --!optimize 2
 
 --[=[
-	BenchFolder: the `rbx-bench` folder in ServerStorage, its bench files, and the copy a run uses. Every run requires
-	fresh code from an unparented copy, which Release destroys. A module is found in a copy by one QueryDescendants
-	path of names, so same-named siblings cannot be told apart and names holding `"` or `\` cannot be matched.
-	Names ending in `.disabled` are left out. A failed require's real error, which FailingLine reads, reaches
-	ScriptContext a frame later, so Load waits for it. Watch listens to the folder alone, and to names only outside
-	every ModuleScript, since nothing inside one changes the list. A made bench writes `.Name` in an import path only
-	for capitalised names, which no Luau keyword is, and `["name"]` for the rest
+	BenchFolder: the `rbx-bench` folder in ServerStorage, its bench files, and the fresh copy each run requires.
+	A module is found in a copy by its path of names, so same-named siblings cannot be told apart. Names ending in
+	`.disabled` are left out
 
 	Return type: the BenchFolder module table
 	Example usage:

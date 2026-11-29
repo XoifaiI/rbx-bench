@@ -2,8 +2,8 @@
 --!optimize 2
 
 --[=[
-	Tooltip: the hover card. It shows what the innermost attached object under the pointer says about itself,
-	stays inside the panel and follows the pointer with no lag, because a card that trails the pointer feels broken
+	Tooltip: the hover card. It shows what the innermost hovered object says about itself, follows the pointer and
+	stays inside the panel
 
 	Return type: the Tooltip module table
 	Example usage:
@@ -17,6 +17,7 @@ local Components = require("./Components")
 local Layout = require("./Layout")
 local Motion = require("./Motion")
 local Style = require("./Style")
+local TextBounds = require("./TextBounds")
 
 local new = Flux.new
 local Text = Components.Text
@@ -49,7 +50,8 @@ export type Tooltip = {
 	hovered: { Hover },
 }
 
-local WIDTH = 320
+local NARROWEST = 240
+local WIDEST = 480
 local OFFSET = 18
 local PADDING = 14
 local SWATCH_SIZE = 12
@@ -140,12 +142,28 @@ function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject, isCovered: ()
 		return if content then content.lines else {}
 	end
 
+	local width = Flux.computed(function(): number
+		local content = fade.last()
+		if not content then
+			return NARROWEST
+		end
+
+		local widest = TextBounds.width(content.title, Style.TITLE) or 0
+		for _, line in content.lines do
+			local swatch = if line.swatch then SWATCH_SIZE + Layout.GapSmall else 0
+			local label = TextBounds.width(line.label, Style.BODY) or 0
+			local value = TextBounds.width(line.value, Style.STRONG) or 0
+			widest = math.max(widest, swatch + label + Layout.Gap + value)
+		end
+		return math.clamp(widest + PADDING * 2, NARROWEST, WIDEST)
+	end)
+
 	local place = Flux.computed(function(): Vector2
 		return tooltip.pointer() - origin()
 	end)
 
 	local atRight = Flux.computed(function(): boolean
-		return place().X + WIDTH + OFFSET > bounds().X
+		return place().X + width() + OFFSET > bounds().X
 	end)
 
 	local atBottom = Flux.computed(function(): boolean
@@ -157,7 +175,9 @@ function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject, isCovered: ()
 		ZIndex = 100,
 		Interactable = false,
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.fromOffset(WIDTH, 0),
+		Size = function()
+			return UDim2.fromOffset(width(), 0)
+		end,
 		__TAG = { "Card", "Raised" },
 
 		Visible = function()
@@ -191,12 +211,15 @@ function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject, isCovered: ()
 
 				new "Frame" {
 					Name = "Label",
-					AutomaticSize = Enum.AutomaticSize.XY,
+					LayoutOrder = 1,
+					AutomaticSize = Enum.AutomaticSize.Y,
 
+					Flux.flex(),
 					Flux.list({ direction = "x", gap = Layout.GapSmall, align = "center" }),
 
 					new "Frame" {
 						Name = "Swatch",
+						LayoutOrder = 1,
 						Size = UDim2.fromOffset(SWATCH_SIZE, SWATCH_SIZE),
 						__TAG = { "Ink" },
 						Visible = function()
@@ -215,6 +238,10 @@ function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject, isCovered: ()
 							return line().label
 						end,
 						tags = { "TextDim" },
+						LayoutOrder = 2,
+						AutomaticSize = Enum.AutomaticSize.Y,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+						Flux.flex(),
 					}),
 				},
 				Text({
@@ -222,6 +249,7 @@ function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject, isCovered: ()
 						return line().value
 					end,
 					tags = { "TextStrong" },
+					LayoutOrder = 2,
 				}),
 			}
 		end),

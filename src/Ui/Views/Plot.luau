@@ -2,11 +2,8 @@
 --!optimize 2
 
 --[=[
-	Plot: the chart's plot area, drawn by PlotPixels into EditableImage tiles. One progress spring moves every
-	trace from start to target, and traces are keyed by CaseRows.keyOf, so a new bench replaces its curves rather
-	than morphing them. The histogram fills the part of the width its span gives, so the plot can share a time scale
-	with the bars. Pixel buffers match the image, not the plot, because WritePixelsBuffer takes exactly the size it
-	writes; images grow in IMAGE_HEIGHT_STEP steps, so a height change alone allocates nothing
+	Plot: the chart's plot area, drawn by PlotPixels into EditableImage tiles, with one spring moving every curve.
+	Pixel buffers match the image, not the plot, because WritePixelsBuffer takes exactly the size it writes
 
 	Return type: the Plot component
 	Example usage:

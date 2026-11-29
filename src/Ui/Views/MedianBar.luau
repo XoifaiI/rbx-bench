@@ -2,10 +2,8 @@
 --!optimize 2
 
 --[=[
-	MedianBar: one case's row in the chart: its bar on the chart's scale with its name inside, cut short when the bar
-	is, its time and verdict just after the bar, and its flame graph under the bar. The hover card has the full
-	name. Chart picks the scale so every label after a bar fits. Labels show only while the row sits in its place,
-	so they never pile up as rows swap. A bar grows in and leaves by fading where it was, under the rest
+	MedianBar: one case's row: its bar with the name inside, its time and verdict after it, and its flame graph
+	below. Labels hide while a row moves, so they never pile up as rows swap
 
 	Return type: the MedianBar module table
 	Example usage:
@@ -225,12 +223,10 @@ function MedianBar.new(props: {
 					text = function()
 						return row().case.Name
 					end,
-					tags = {
-						"TextStrong",
-						function(): string?
-							return Style.spanTextTag(1, Flux.read(isDark))
-						end,
-					},
+					tags = { "TextStrong" },
+					TextColor3 = function()
+						return Style.spanTextColor(Flux.read(isDark))
+					end,
 					AutomaticSize = Enum.AutomaticSize.None,
 					Size = UDim2.fromScale(1, 1),
 					TextTruncate = Enum.TextTruncate.AtEnd,

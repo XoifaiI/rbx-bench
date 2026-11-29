@@ -2,9 +2,8 @@
 --!optimize 2
 
 --[=[
-	Dock: Puts the panel into the plugin's dock widget: its state, the Studio theme, a refresh whenever the widget is shown
-	and, in a dev build, the `Debug` BindableFunction that drives the panel from outside. Returns the undock, and the
-	action that creates a bench from the Explorer selection
+	Dock: puts the panel into the plugin's dock widget with its state and Studio theme, and in a dev build adds the
+	`Debug` hook that drives it. Returns the undock and the action that benches the Explorer selection
 
 	Return type: the Dock function
 	Example usage:

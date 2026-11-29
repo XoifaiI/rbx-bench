@@ -2,10 +2,8 @@
 --!optimize 2
 
 --[=[
-	CaseRows: the cases of the size on show, fastest first, the flame graph of a case's spans, and what the hover card
-	says about a case, one span or one time bin. A span starts where the span before it at its depth ended, and its
-	first child starts where it does, so the order is the order they first ran and the gaps are time outside any span.
-	A row's key joins its bench and case name, so two benches' cases of the same name never share a bar or a curve
+	CaseRows: the rows the chart shows, fastest first, each case's flame graph segments, and what the hover card
+	says. A row's key joins bench and case name, so two benches' same-named cases never share a bar
 
 	Return type: the CaseRows module table
 	Example usage:

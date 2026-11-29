@@ -2,9 +2,8 @@
 --!optimize 2
 
 --[=[
-	Flame: a case's flame graph under its bar, one line per span depth and as wide as the bar, with a legend beside
-	it that names the spans too narrow to name inside. Whether a span is named is judged by the bar's final width,
-	so names do not flicker while the bar grows; a span whose text is not measured yet is named in the legend
+	Flame: a case's flame graph under its bar, one line per span depth, with a legend for spans too narrow to name.
+	Names are judged by the bar's final width, so they don't flicker as it grows
 
 	Return type: the Flame module table
 	Example usage:
@@ -107,13 +106,10 @@ local function FlameSegment(segment: Flux.Node<Segment>, props: FlameProps): Fra
 			text = function()
 				return segmentLabel(segment(), props.finalWidth())
 			end,
-			tags = {
-				"TextSmall",
-				"TextStrong",
-				function(): string?
-					return Style.spanTextTag(segment().position, Flux.read(isDark))
-				end,
-			},
+			tags = { "TextSmall", "TextStrong" },
+			TextColor3 = function()
+				return Style.spanTextColor(Flux.read(isDark))
+			end,
 			TextTransparency = function()
 				return 1 - props.textOpacity()
 			end,

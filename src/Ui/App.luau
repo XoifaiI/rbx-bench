@@ -2,9 +2,8 @@
 --!optimize 2
 
 --[=[
-	App: the panel: toolbar, bench list, chart, progress line, failure message and hover card. `mount` puts it into a
-	ScreenGui or plugin widget and returns the unmount. Studio draws a 1 pixel line along the top of a dock widget,
-	so the top inset there is one less
+	App: the panel: toolbar, bench list, chart, failure message and hover card. `mount` puts it into a
+	ScreenGui or dock widget and returns the unmount. A dock widget's top inset is one less, for Studio's 1 px line
 
 	Return type: the App module table
 	Example usage:

@@ -2,12 +2,8 @@
 --!optimize 2
 
 --[=[
-	Chart: the chart card: the distribution plot, its axes and a MedianBar per case. Bars start at zero and leave
-	room after them for their labels. While the plot's samples would fill SHARED_FROM of its width from zero, the
-	plot takes the bars' scale and one set of round grid lines runs unbroken through both; otherwise it zooms to its
-	samples. A round axis ends on a whole step, so its lines fall on the equal fractions PlotPixels draws. The bar
-	area keeps the height of the tallest run of the size on show, and the handle above it trades plot height for
-	bar room; a drag's height is saved, and a double click hands it back
+	Chart: the chart card: the distribution plot, its axes, a MedianBar per case and the handle between them. The
+	plot shares the bars' scale and grid from zero unless that would squeeze its samples below SHARED_FROM
 
 	Return type: the Chart component
 	Example usage:
@@ -62,6 +58,7 @@ local NARROWEST_SCALE = 1e-9
 local EDGE_LABEL_FROM = 0.95
 local NICE_STEPS = { 10, 5, 2, 1 }
 local PLOT_PRECISION = 10
+local SCROLL_ROOM = Layout.ScrollBar + Layout.ScrollGap
 
 local function stackHeight(cases: { Results.CaseRecord }): number
 	local total = 0
@@ -297,14 +294,14 @@ local function Chart(props: { state: State.State, rows: Flux.Node<{ Row }>, size
 	end
 
 	local function besideAxis(): Flux.Insets
-		return { left = gutter() }
+		return { left = gutter(), right = SCROLL_ROOM }
 	end
 
 	local barsLength = Flux.computed(function(): number
-		local track = math.max(barsSize().X - gutter(), 1)
+		local track = math.max(barsSize().X - gutter() - SCROLL_ROOM, 1)
 		local length = 0
 		for _, row in rows() do
-			local label = (MedianBar.labelWidth(row.case) or 0) + Layout.ScrollBar
+			local label = MedianBar.labelWidth(row.case) or 0
 			local reach = math.clamp((track - label) / track, SHORTEST_LONGEST_REACH, LONGEST_REACH)
 			length = math.max(length, row.case.Stats.Median / reach)
 		end
@@ -513,6 +510,7 @@ local function Chart(props: { state: State.State, rows: Flux.Node<{ Row }>, size
 				Size = UDim2.fromScale(1, 0),
 				Visible = hasContent,
 
+				Flux.padding({ right = SCROLL_ROOM }),
 				Flux.flex(),
 				Flux.list({ direction = "x" }),
 
@@ -548,7 +546,7 @@ local function Chart(props: { state: State.State, rows: Flux.Node<{ Row }>, size
 					return UDim2.new(1, 0, 0, barsHeight())
 				end,
 
-				Flux.edit(GridLines(barTicks, true, besideAxis)) {
+				Flux.edit(GridLines(barTicks, hasContent, besideAxis)) {
 					ZIndex = 1,
 				},
 

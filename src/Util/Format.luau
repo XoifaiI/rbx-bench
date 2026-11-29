@@ -2,8 +2,7 @@
 --!optimize 2
 
 --[=[
-	Format: words numbers for the panel: times, percentages, how long ago, and the verdict against the baseline. An
-	axis writes every label in the unit of its top value, with the decimals its precision needs
+	Format: words numbers for the panel: times, axis labels, percentages, how long ago and verdicts
 
 	Return type: the Format module table
 	Example usage:
@@ -53,7 +52,7 @@ function Format.AxisTime(Nanoseconds: number, Top: number, Precision: number): s
 	end
 
 	local Decimals = math.clamp(-math.floor(math.log10(math.max(Precision / Scale, 1e-9))), 0, 3)
-	if Decimals == 0 then
+	if Decimals == 0 or Nanoseconds == 0 then
 		return `{Grouped(Nanoseconds / Scale)} {Unit}`
 	end
 	return string.format(`%.{Decimals}f {Unit}`, Nanoseconds / Scale)

@@ -2,9 +2,8 @@
 --!optimize 2
 
 --[=[
-	Toolbar: the top bar: run or cancel, the round count, the selected bench, a button per input size, and the run
-	strip. A compact bar drops when the bench last ran and the strip's bars, so it fits a narrow panel. Each run in
-	the strip is a full-height column you can click anywhere; its bar is the run's baseline median, slowest run full
+	Toolbar: the top bar: run, rounds, the bench name, input sizes and the run strip. A compact bar drops the
+	last-run text and the strip's bars to fit a narrow panel
 
 	Return type: the Toolbar component
 	Example usage:
@@ -119,9 +118,9 @@ local function RunStrip(props: { state: State.State, isCompact: () -> boolean })
 							return UDim2.new(0, BAR_WIDTH, height(), 0)
 						end,
 						__TAG = {
-							"Button",
+							"StripBar",
 							function(): string?
-								return if state.runIndex() == index then "Accent" else nil
+								return if state.runIndex() == index then "StripBarSelected" else nil
 							end,
 						},
 					},

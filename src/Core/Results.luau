@@ -2,13 +2,9 @@
 --!optimize 2
 
 --[=[
-	Results: turns one size's measurement into its result record: statistics and a verdict per case, span shares,
-	metric values and rule results. It also decides when a run counts as noisy. A case's Ratio is its median over
-	the baseline's, the numbers the panel shows, so ranking and badge agree; whether the difference is real comes
-	from the round-by-round comparison, and a case whose two answers point opposite ways is a tie. Spans are listed
-	parent before child, in the order each first ran, with Depth 1 for a span that ran inside no other. A case's
-	output matches the baseline's when they are equal, both NaN, buffers of the same bytes, or tables whose keys
-	and values match in turn; tables that refer back to themselves compare without looping
+	Results: turns one size's measurement into its result record: statistics and a verdict per case, spans,
+	metrics and rule results. A case's Ratio is its median over the baseline's; whether it differs is decided round
+	by round
 
 	Return type: the Results module table
 	Example usage:

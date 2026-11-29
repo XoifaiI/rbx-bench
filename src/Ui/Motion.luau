@@ -2,9 +2,8 @@
 --!optimize 2
 
 --[=[
-	Motion: how the panel moves. Every spring is critically damped, so nothing overshoots, and a new target drops
-	the old speed, so a move starts at once from where things are. A value that follows within a scope jumps when
-	the scope changes, and with Studio's Reduced Motion on every value jumps
+	Motion: how the panel moves. Springs are critically damped and restart from where they are, and Studio's
+	Reduced Motion makes every value jump
 
 	Return type: the Motion module table
 	Example usage:
