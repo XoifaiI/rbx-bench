@@ -4,7 +4,8 @@
 --[=[
 	State: the signals every view reads and the actions that call the Studio layer. The UI files use camelCase, as
 	Flux does. A run's status changes only through `move`, along NEXT, and views ask `can` rather than compare
-	statuses. A run that ends after another bench was picked does not take the view back
+	statuses. A run that ends after another bench was picked does not take the view back. The selection follows
+	its bench's module through renames and moves
 
 	Return type: the State module table
 	Example usage:
@@ -44,11 +45,12 @@ export type State = {
 	runs: Flux.Node<{ RunHistory.RunRecord }>,
 	runIndex: Flux.Node<number>,
 	sizeIndex: Flux.Node<number>,
-	selectedCase: Flux.Node<string?>,
+	pickedCases: Flux.Node<{ [string]: boolean }>,
 	runStatus: Flux.Node<RunStatus>,
 	running: Flux.Node<boolean>,
 	progress: Flux.Node<number>,
 	message: Flux.Node<string>,
+	failureLine: Flux.Node<number?>,
 	rounds: Flux.Node<number>,
 	barsHeight: Flux.Node<number?>,
 	editingRounds: Flux.Node<boolean>,
@@ -62,12 +64,15 @@ export type State = {
 	create: () -> (),
 	select: (path: string) -> (),
 	open: () -> (),
+	openFailure: () -> (),
 	run: () -> (),
 	cancel: () -> (),
 	clear: () -> (),
 	showRun: (index: number) -> (),
 	showSize: (index: number) -> (),
 	showCase: (name: string) -> (),
+	toggleCase: (name: string) -> (),
+	isCaseShown: (name: string) -> boolean,
 	setRounds: (wanted: number) -> (),
 	setBarsHeight: (height: number?) -> (),
 	answer: (rounds: number?) -> (),
@@ -89,14 +94,14 @@ local ALLOWED_IN: { [Operation]: { RunStatus } } = {
 	keepMeasuring = { "running", "asking" },
 }
 
-local function sizeOf(run: RunHistory.RunRecord, sizeIndex: number): Results.SizeRecord
+local State = {}
+
+function State.sizeOf(run: RunHistory.RunRecord, sizeIndex: number): Results.SizeRecord
 	return run.Sizes[sizeIndex] or run.Sizes[1]
 end
 
-local State = {}
-
 function State.baselineMedian(run: RunHistory.RunRecord, sizeIndex: number): number
-	local record = sizeOf(run, sizeIndex)
+	local record = State.sizeOf(run, sizeIndex)
 	local baseline = Results.CaseNamed(record, record.Baseline)
 	return if baseline then baseline.Stats.Median else 0
 end
@@ -107,7 +112,7 @@ function State.new(services: Services.Services): State
 	local runs = Flux.signal({} :: { RunHistory.RunRecord })
 	local runIndex = Flux.signal(0)
 	local sizeIndex = Flux.signal(1)
-	local selectedCase = Flux.signal(nil :: string?)
+	local pickedCases = Flux.signal({} :: { [string]: boolean })
 	local lifecycle = Flux.signal({ status = "idle" } :: Lifecycle)
 	local progress = Flux.signal(0)
 	local message = Flux.signal("")
@@ -149,7 +154,7 @@ function State.new(services: Services.Services): State
 		if not run then
 			return nil
 		end
-		return sizeOf(run, sizeIndex())
+		return State.sizeOf(run, sizeIndex())
 	end)
 
 	local function selectedEntry(): BenchFolder.Entry?
@@ -171,21 +176,39 @@ function State.new(services: Services.Services): State
 	local function select(path: string)
 		selectedPath(path)
 		sizeIndex(1)
-		selectedCase:set(nil)
+		pickedCases({})
 		message("")
 		showStored(path)
 	end
 
 	local function refresh()
+		local previous = selectedEntry()
 		local listed = BenchFolder.List()
 		entries(listed)
-		if not selectedEntry() and listed[1] then
-			select(listed[1].Path)
+
+		local kept: BenchFolder.Entry? = nil
+		for _, entry in listed do
+			if previous and entry.Module == previous.Module then
+				kept = entry
+				break
+			elseif entry.Path == selectedPath:peek() then
+				kept = entry
+			end
+		end
+
+		local shown = kept or listed[1]
+		if not shown then
+			selectedPath:set(nil)
+			pickedCases({})
+			runs({})
+			runIndex(0)
+		elseif shown.Path ~= selectedPath:peek() then
+			select(shown.Path)
 		end
 	end
 
 	local function create()
-		local entry = BenchFolder.Create(services.BenchSource)
+		local entry = BenchFolder.Create(services.BenchSource, services.SelectedModules())
 		entries(BenchFolder.List())
 		select(entry.Path)
 		services.OpenScript(entry.Module)
@@ -195,6 +218,18 @@ function State.new(services: Services.Services): State
 		local entry = selectedEntry()
 		if entry then
 			services.OpenScript(entry.Module)
+		end
+	end
+
+	local failureLine = Flux.computed(function(): number?
+		local path = selectedPath()
+		return if path then BenchFolder.FailingLine(message(), path) else nil
+	end)
+
+	local function openFailure()
+		local entry = selectedEntry()
+		if entry then
+			services.OpenScript(entry.Module, failureLine:peek())
 		end
 	end
 
@@ -276,11 +311,25 @@ function State.new(services: Services.Services): State
 	end
 
 	local function showCase(name: string)
-		if selectedCase:peek() == name then
-			selectedCase:set(nil)
-		else
-			selectedCase(name)
+		local picked = pickedCases:peek()
+		local count = 0
+		for _ in picked do
+			count += 1
 		end
+
+		local isOnlyThis = count == 1 and picked[name] == true
+		pickedCases(if isOnlyThis then {} else { [name] = true })
+	end
+
+	local function toggleCase(name: string)
+		local picked = table.clone(pickedCases:peek())
+		picked[name] = if picked[name] then nil else true
+		pickedCases(picked)
+	end
+
+	local function isCaseShown(name: string): boolean
+		local picked = pickedCases()
+		return next(picked) == nil or picked[name] == true
 	end
 
 	local function setRounds(wanted: number)
@@ -302,11 +351,12 @@ function State.new(services: Services.Services): State
 		runs = runs,
 		runIndex = runIndex,
 		sizeIndex = sizeIndex,
-		selectedCase = selectedCase,
+		pickedCases = pickedCases,
 		runStatus = runStatus,
 		running = running,
 		progress = progress,
 		message = message,
+		failureLine = failureLine,
 		rounds = rounds,
 		barsHeight = barsHeight,
 		editingRounds = editingRounds,
@@ -320,12 +370,15 @@ function State.new(services: Services.Services): State
 		create = create,
 		select = select,
 		open = open,
+		openFailure = openFailure,
 		run = run,
 		cancel = cancel,
 		clear = clear,
 		showRun = showRun,
 		showSize = showSize,
 		showCase = showCase,
+		toggleCase = toggleCase,
+		isCaseShown = isCaseShown,
 		setRounds = setRounds,
 		setBarsHeight = setBarsHeight,
 		answer = answer,

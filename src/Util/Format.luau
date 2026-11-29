@@ -2,7 +2,8 @@
 --!optimize 2
 
 --[=[
-	Format: words numbers for the panel: times, percentages, how long ago, and the verdict against the baseline
+	Format: words numbers for the panel: times, percentages, how long ago, and the verdict against the baseline. An
+	axis writes every label in the unit of its top value, with the decimals its precision needs
 
 	Return type: the Format module table
 	Example usage:
@@ -43,6 +44,21 @@ function Format.Time(Nanoseconds: number): string
 	return string.format("%.1f ns", Nanoseconds)
 end
 
+function Format.AxisTime(Nanoseconds: number, Top: number, Precision: number): string
+	local Unit, Scale = "ns", 1
+	if Top >= 1e6 then
+		Unit, Scale = "ms", 1e6
+	elseif Top >= 1e4 then
+		Unit, Scale = "µs", 1e3
+	end
+
+	local Decimals = math.clamp(-math.floor(math.log10(math.max(Precision / Scale, 1e-9))), 0, 3)
+	if Decimals == 0 then
+		return `{Grouped(Nanoseconds / Scale)} {Unit}`
+	end
+	return string.format(`%.{Decimals}f {Unit}`, Nanoseconds / Scale)
+end
+
 function Format.Percent(Fraction: number): string
 	return string.format("%.1f%%", Fraction * 100)
 end
@@ -67,6 +83,17 @@ function Format.Verdict(Verdict: Results.Verdict, Ratio: number): string
 		return string.format("%.2fx slower", Ratio)
 	end
 	return `{Format.Percent(Ratio - 1)} slower`
+end
+
+function Format.ShortVerdict(Verdict: Results.Verdict, Ratio: number): string
+	if Verdict == "baseline" or Verdict == "tie" then
+		return Verdict
+	elseif Verdict == "faster" then
+		return `−{Format.Percent(1 - Ratio)}`
+	elseif Ratio >= 2 then
+		return string.format("%.2f×", Ratio)
+	end
+	return `+{Format.Percent(Ratio - 1)}`
 end
 
 return Format

@@ -4,7 +4,7 @@
 --[=[
 	Flame: a case's flame graph under its bar, one line per span depth and as wide as the bar, with a legend beside
 	it that names the spans too narrow to name inside. Whether a span is named is judged by the bar's final width,
-	so names do not flicker while the bar grows
+	so names do not flicker while the bar grows; a span whose text is not measured yet is named in the legend
 
 	Return type: the Flame module table
 	Example usage:
@@ -20,6 +20,7 @@ local Layout = require("../Layout")
 local Motion = require("../Motion")
 local Results = require("../../Core/Results")
 local Style = require("../Style")
+local TextBounds = require("../TextBounds")
 local Tooltip = require("../Tooltip")
 
 local new = Flux.new
@@ -41,9 +42,7 @@ local LINE_HEIGHT = 18
 local LINE_GAP = 2
 local LINE_STEP = LINE_HEIGHT + LINE_GAP
 local SEGMENT_LEVEL = 2
-local SEGMENT_INSET = 6
 local GAP_FROM_WIDTH = 8
-local CHARACTER_WIDTH = 6.5
 local LEGEND_GAP = 10
 local LEGEND_CHIP = 10
 local LEGEND_CHIP_GAP = 5
@@ -54,15 +53,22 @@ function Flame.height(case: Results.CaseRecord): number
 	return CaseRows.depth(case) * LINE_STEP
 end
 
+local function gapAfter(width: number): number
+	return if width < GAP_FROM_WIDTH then 0 else LINE_GAP
+end
+
 local function segmentLabel(shown: Segment, barWidth: number): string
 	local width = shown.width * barWidth
-	local gap = if width < GAP_FROM_WIDTH then 0 else LINE_GAP
-	local room = width - gap - SEGMENT_INSET * 2
+	local room = width - gapAfter(width) - Layout.GapSmall * 2
 
 	local full = `{shown.name}  {Format.Time(shown.time)}`
-	if (utf8.len(full) or #full) * CHARACTER_WIDTH <= room then
+	local fullWidth = TextBounds.width(full, Style.SMALL_STRONG)
+	if fullWidth and fullWidth <= room then
 		return full
-	elseif (utf8.len(shown.name) or #shown.name) * CHARACTER_WIDTH <= room then
+	end
+
+	local nameWidth = TextBounds.width(shown.name, Style.SMALL_STRONG)
+	if nameWidth and nameWidth <= room then
 		return shown.name
 	end
 	return ""
@@ -75,13 +81,9 @@ local function FlameSegment(segment: Flux.Node<Segment>, props: FlameProps): Fra
 		return segment().start
 	end, Motion.DATA)
 
-	local share = Motion.follow(function(): number
+	local width = Motion.follow(function(): number
 		return segment().width
 	end, Motion.DATA)
-
-	local function gap(): number
-		return if share() * props.barWidth() < GAP_FROM_WIDTH then 0 else LINE_GAP
-	end
 
 	local frame = new "Frame" {
 		Name = "Segment",
@@ -90,7 +92,7 @@ local function FlameSegment(segment: Flux.Node<Segment>, props: FlameProps): Fra
 			return UDim2.new(start(), 0, 0, LINE_GAP + (segment().depth - 1) * LINE_STEP)
 		end,
 		Size = function()
-			return UDim2.new(share(), -gap(), 0, LINE_HEIGHT)
+			return UDim2.new(width(), -gapAfter(width() * props.barWidth()), 0, LINE_HEIGHT)
 		end,
 		BackgroundColor3 = function()
 			return Style.spanColor(props.row().colorIndex, segment().position, Flux.read(isDark))
@@ -100,6 +102,7 @@ local function FlameSegment(segment: Flux.Node<Segment>, props: FlameProps): Fra
 		end,
 		__TAG = { "Ink" },
 
+		Flux.padding({ x = Layout.GapSmall }),
 		Text({
 			text = function()
 				return segmentLabel(segment(), props.finalWidth())
@@ -114,8 +117,8 @@ local function FlameSegment(segment: Flux.Node<Segment>, props: FlameProps): Fra
 			TextTransparency = function()
 				return 1 - props.textOpacity()
 			end,
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, SEGMENT_INSET, 0.5, 0),
+			AutomaticSize = Enum.AutomaticSize.None,
+			Size = UDim2.fromScale(1, 1),
 		}),
 	}
 
@@ -180,8 +183,11 @@ function Flame.new(props: FlameProps): Frame
 			return UDim2.new(1, 0, 0, Flame.height(props.row().case))
 		end,
 
+		Flux.list({ direction = "x", gap = Layout.GapSmall }),
+
 		new "Frame" {
 			Name = "Graph",
+			LayoutOrder = 1,
 			Size = function()
 				return UDim2.fromScale(props.length(), 1)
 			end,
@@ -193,12 +199,11 @@ function Flame.new(props: FlameProps): Frame
 
 		new "Frame" {
 			Name = "Legend",
+			LayoutOrder = 2,
 			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, LINE_HEIGHT),
-			Position = function()
-				return UDim2.new(props.length(), Layout.GapSmall, 0, LINE_GAP)
-			end,
+			Size = UDim2.fromOffset(0, LINE_STEP),
 
+			Flux.padding({ top = LINE_GAP }),
 			Flux.list({ direction = "x", gap = LEGEND_GAP, align = "center" }),
 
 			Flux.forIndex(unnamed, function(index, segment: Flux.Node<Segment>)

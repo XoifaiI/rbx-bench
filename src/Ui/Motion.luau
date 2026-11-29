@@ -32,19 +32,7 @@ local Motion = {
 	LONGEST_STAGGER = 0.24,
 }
 
-local function readReducedMotion(): boolean
-	local isRead, value = pcall(function(): unknown
-		return (GuiService :: any).ReducedMotionEnabled
-	end)
-	return isRead and value == true
-end
-
-local isReduced = Flux.signal(readReducedMotion())
-pcall(function()
-	GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
-		isReduced(readReducedMotion())
-	end)
-end)
+local isReduced = Flux.property(GuiService, "ReducedMotionEnabled")
 
 local function retarget(spring: Flux.Spring<number>, target: () -> number, scope: (() -> unknown)?)
 	local lastScope: unknown = if scope then scope() else nil

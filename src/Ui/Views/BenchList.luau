@@ -2,8 +2,9 @@
 --!optimize 2
 
 --[=[
-	BenchList: the bench list: a filter box, a button that creates a bench, and one row per bench with its own run
-	button
+	BenchList: the bench list: a filter box, a button that creates a bench, and the benches grouped under their
+	folders, each folder a header that collapses what is in it. A bench row has its own run button. While a filter is
+	typed the list is flat, with each bench's whole path, so matches in any folder show
 
 	Return type: the BenchList component
 	Example usage:
@@ -21,33 +22,214 @@ local new = Flux.new
 local Text = Components.Text
 local Button = Components.Button
 
+type Line =
+	{
+		read Shape: "Folder",
+		read key: string,
+		read path: string,
+		read name: string,
+		read depth: number,
+	}
+	| {
+		read Shape: "Bench",
+		read key: string,
+		read entry: BenchFolder.Entry,
+		read name: string,
+		read depth: number,
+	}
+
 local ROW_HEIGHT = 40
+local FOLDER_HEIGHT = 28
 local ROW_GAP = 2
 local ROW_BUTTON = UDim2.fromOffset(32, 32)
 local ROW_BUTTON_INSET = 4
+local INDENT = 14
+local OPEN_GLYPH = "▾"
+local SHUT_GLYPH = "▸"
+
+local function isInside(path: string, folder: string): boolean
+	return string.sub(path, 1, #folder + 1) == `{folder}.`
+end
+
+local function isCollapsed(path: string, collapsed: { [string]: boolean }): boolean
+	for folder in collapsed do
+		if isInside(path, folder) then
+			return true
+		end
+	end
+	return false
+end
+
+local function grouped(entries: { BenchFolder.Entry }, collapsed: { [string]: boolean }): { Line }
+	local lines: { Line } = {}
+	local opened: { string } = {}
+
+	for _, entry in entries do
+		local parts = string.split(entry.Path, ".")
+		local depth = #parts - 1
+
+		local shared = 0
+		while shared < depth and opened[shared + 1] == table.concat(parts, ".", 1, shared + 1) do
+			shared += 1
+		end
+		for level = #opened, shared + 1, -1 do
+			opened[level] = nil
+		end
+
+		for level = shared + 1, depth do
+			local folder = table.concat(parts, ".", 1, level)
+			opened[level] = folder
+			if not isCollapsed(folder, collapsed) then
+				local header: Line = {
+					Shape = "Folder",
+					key = `folder\0{folder}`,
+					path = folder,
+					name = parts[level],
+					depth = level - 1,
+				}
+				table.insert(lines, header)
+			end
+		end
+
+		if not isCollapsed(entry.Path, collapsed) then
+			local bench: Line = {
+				Shape = "Bench",
+				key = `bench\0{entry.Path}`,
+				entry = entry,
+				name = parts[#parts],
+				depth = depth,
+			}
+			table.insert(lines, bench)
+		end
+	end
+	return lines
+end
+
+local function flat(entries: { BenchFolder.Entry }, wanted: string): { Line }
+	local paths = table.create(#entries, "")
+	for index, entry in entries do
+		paths[index] = entry.Path
+	end
+
+	local lines: { Line } = {}
+	for _, index in FuzzySearch.Search(wanted, paths) do
+		local entry = entries[index]
+		local line: Line = {
+			Shape = "Bench",
+			key = `bench\0{entry.Path}`,
+			entry = entry,
+			name = entry.Path,
+			depth = 0,
+		}
+		table.insert(lines, line)
+	end
+	return lines
+end
 
 local function BenchList(props: { state: State.State, size: Flux.Reactive<UDim2> }): Frame
 	local state = props.state
 	local filter = Flux.signal("")
+	local collapsed = Flux.signal({} :: { [string]: boolean })
 
-	local shown = Flux.computed(function(): { BenchFolder.Entry }
-		local entries = state.entries()
+	local shown = Flux.computed(function(): { Line }
 		local wanted = filter()
-		if wanted == "" then
-			return entries
+		if wanted ~= "" then
+			return flat(state.entries(), wanted)
 		end
-
-		local paths = table.create(#entries, "")
-		for index, entry in entries do
-			paths[index] = entry.Path
-		end
-
-		local matching: { BenchFolder.Entry } = {}
-		for position, index in FuzzySearch.Search(wanted, paths) do
-			matching[position] = entries[index]
-		end
-		return matching
+		return grouped(state.entries(), collapsed())
 	end)
+
+	local function toggle(folder: string)
+		local next = table.clone(collapsed:peek())
+		next[folder] = if next[folder] then nil else true
+		collapsed(next)
+	end
+
+	local function indentOf(line: Flux.Node<Line>): Flux.Insets
+		return { left = Layout.Inset + line().depth * INDENT, right = ROW_BUTTON_INSET }
+	end
+
+	local function FolderRow(line: Flux.Node<Line>, path: string): TextButton
+		return new "TextButton" {
+			Size = UDim2.new(1, 0, 0, FOLDER_HEIGHT),
+			__TAG = { "Row" },
+
+			Activated = function()
+				toggle(path)
+			end,
+
+			Flux.padding(function(): Flux.Insets
+				return indentOf(line)
+			end),
+			Flux.list({ direction = "x", gap = Layout.GapSmall, align = "center" }),
+
+			Text({
+				text = function()
+					return if collapsed()[path] then SHUT_GLYPH else OPEN_GLYPH
+				end,
+				tags = { "TextDim" },
+				LayoutOrder = 1,
+			}),
+			Text({
+				text = function()
+					return line().name
+				end,
+				tags = { "TextDim", "TextSmall" },
+				LayoutOrder = 2,
+			}),
+		}
+	end
+
+	local function BenchRow(line: Flux.Node<Line>, path: string): TextButton
+		local function selected(): boolean
+			return state.selectedPath() == path
+		end
+
+		return new "TextButton" {
+			Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
+			__TAG = {
+				"Row",
+				function(): string?
+					return if selected() then "Selected" else nil
+				end,
+			},
+
+			Activated = function()
+				state.select(path)
+			end,
+
+			Flux.padding(function(): Flux.Insets
+				return indentOf(line)
+			end),
+			Flux.list({ direction = "x", gap = Layout.GapSmall, align = "center" }),
+
+			Text({
+				text = function()
+					return line().name
+				end,
+				tags = { "TextStrong" },
+				LayoutOrder = 1,
+				AutomaticSize = Enum.AutomaticSize.None,
+				Size = UDim2.fromScale(0, 1),
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Flux.flex(),
+			}),
+
+			Flux.edit(Button({
+				text = "Run",
+				Size = ROW_BUTTON,
+				enabled = function()
+					return state.can("run")
+				end,
+				onClick = function()
+					state.select(path)
+					state.run()
+				end,
+			})) {
+				LayoutOrder = 2,
+			},
+		}
+	end
 
 	return Components.Card({
 		Name = "BenchList",
@@ -79,56 +261,20 @@ local function BenchList(props: { state: State.State, size: Flux.Reactive<UDim2>
 		Components.Scroller({
 			Name = "Entries",
 			Size = UDim2.fromScale(1, 0),
+			VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
 
 			Flux.flex(),
 			Flux.list({ gap = ROW_GAP }),
 
-			Flux.forKey(shown, function(entry: BenchFolder.Entry)
-				return entry.Path
-			end, function(index, entry: Flux.Node<BenchFolder.Entry>)
-				local path = entry:peek().Path
-				local function selected(): boolean
-					return state.selectedPath() == path
-				end
-
-				return new "TextButton" {
+			Flux.forKey(shown, function(line: Line)
+				return line.key
+			end, function(index, line: Flux.Node<Line>)
+				local first = line:peek()
+				local row = if first.Shape == "Folder"
+					then FolderRow(line, first.path)
+					else BenchRow(line, first.entry.Path)
+				return Flux.edit(row) {
 					LayoutOrder = index,
-					Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
-					Text = "",
-					__TAG = {
-						"Row",
-						function(): string?
-							return if selected() then "Selected" else nil
-						end,
-					},
-
-					Activated = function()
-						state.select(path)
-					end,
-
-					Flux.padding({ left = Layout.Inset, right = ROW_BUTTON_INSET }),
-					Flux.list({ direction = "x", gap = Layout.GapSmall, align = "center" }),
-
-					Text({
-						text = path,
-						tags = { "TextStrong" },
-						AutomaticSize = Enum.AutomaticSize.None,
-						Size = UDim2.fromScale(0, 1),
-						TextTruncate = Enum.TextTruncate.AtEnd,
-						Flux.flex(),
-					}),
-
-					Button({
-						text = "Run",
-						Size = ROW_BUTTON,
-						enabled = function()
-							return state.can("run")
-						end,
-						onClick = function()
-							state.select(path)
-							state.run()
-						end,
-					}),
 				}
 			end, function()
 				return Text({

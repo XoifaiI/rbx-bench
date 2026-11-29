@@ -46,7 +46,6 @@ local function RunDialog(props: { state: State.State }): TextButton
 		Name = "Rounds",
 		Size = UDim2.fromOffset(FIELD_WIDTH, Layout.ControlHeight),
 		PlaceholderText = "Rounds",
-		ClearTextOnFocus = false,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = Flux.model(typed),
 		__TAG = { "Field" },
@@ -89,8 +88,6 @@ local function RunDialog(props: { state: State.State }): TextButton
 		Name = "RunDialog",
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = LAYER,
-		Text = "",
-		AutoButtonColor = false,
 		__TAG = { "Scrim" },
 		BackgroundTransparency = function()
 			return 1 - fade.shown() * SCRIM_OPACITY
@@ -103,12 +100,14 @@ local function RunDialog(props: { state: State.State }): TextButton
 			return state.question() ~= nil
 		end,
 
+		Flux.padding(Layout.Inset),
+
 		new "CanvasGroup" {
 			Name = "Card",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			AutomaticSize = Enum.AutomaticSize.Y,
-			Size = UDim2.fromOffset(WIDTH, 0),
+			Size = UDim2.fromScale(1, 0),
 			GroupTransparency = function()
 				return 1 - fade.shown()
 			end,
@@ -119,10 +118,12 @@ local function RunDialog(props: { state: State.State }): TextButton
 					return ENTRY_SCALE + (1 - ENTRY_SCALE) * fade.shown()
 				end,
 			},
+			Components.Shadow(fade.shown),
+			Flux.sizeConstraint({ maxWidth = WIDTH }),
 			Flux.padding(INSET),
 			Flux.list({ gap = Layout.Gap }),
 
-			Text({ text = "This run will take a while", tags = { "TextTitle" } }),
+			Text({ text = "Gonna take a while… you sure?", tags = { "TextTitle" } }),
 
 			Text({
 				text = function()

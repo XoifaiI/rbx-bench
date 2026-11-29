@@ -125,13 +125,14 @@ function Tooltip.track(object: GuiObject, level: number, describeAt: (pointer: V
 	wire(object, level, describeAt, true)
 end
 
-function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject }): CanvasGroup
+function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject, isCovered: () -> boolean }): CanvasGroup
 	local tooltip = props.tooltip
 	local isDark = Style.dark:get()
 	local bounds = Flux.property(props.root, "AbsoluteSize")
+	local origin = Flux.property(props.root, "AbsolutePosition")
 
 	local fade = Motion.fade(function(): Content?
-		return tooltip.content()
+		return if props.isCovered() then nil else tooltip.content()
 	end)
 
 	local function lines(): { Line }
@@ -140,7 +141,7 @@ function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject }): CanvasGrou
 	end
 
 	local place = Flux.computed(function(): Vector2
-		return tooltip.pointer() - props.root.AbsolutePosition
+		return tooltip.pointer() - origin()
 	end)
 
 	local atRight = Flux.computed(function(): boolean
@@ -169,6 +170,7 @@ function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject }): CanvasGrou
 			return Vector2.new(if atRight() then 1 else 0, if atBottom() then 1 else 0)
 		end,
 
+		Components.Shadow(fade.shown),
 		Flux.padding(PADDING),
 		Flux.list({ gap = Layout.GapSmall }),
 

@@ -3,7 +3,8 @@
 
 --[=[
 	Style: everything the panel looks like, as one Roblox StyleSheet: color tokens, and rules that apply them by tag.
-	Views set no color except a case's own, which they ask for here. `claim` must run before anything is created
+	Views set no color except a case's own, which they ask for here. `claim` must run before anything is created.
+	BODY, STRONG and SMALL_STRONG are the fonts the Text, TextStrong and TextSmall tags give, for measuring text
 
 	Return type: the Style module table
 	Example usage:
@@ -13,6 +14,7 @@
 
 local Flux = require("../Packages/Flux")
 local CreateInstance = require("../Studio/CreateInstance")
+local Layout = require("./Layout")
 
 local Oklab = Flux.Color.Oklab
 
@@ -21,6 +23,11 @@ type Token = {
 	hue: number?,
 	dark: number,
 	light: number,
+}
+
+export type TextStyle = {
+	font: Font,
+	size: number,
 }
 
 type Rule = {
@@ -32,6 +39,8 @@ type Rule = {
 local ROBOTO = "rbxasset://fonts/families/Roboto.json"
 local REGULAR = Font.new(ROBOTO, Enum.FontWeight.Regular)
 local MEDIUM = Font.new(ROBOTO, Enum.FontWeight.Medium)
+local BODY_SIZE = 16
+local SMALL_SIZE = 14
 
 local ACCENT_HUE = 255
 local GOOD_HUE = 148
@@ -72,8 +81,8 @@ local TOKENS: { [string]: Token } = {
 	OnSelected = { chroma = TINTED, dark = 94, light = 10 },
 	Text = { chroma = NEUTRAL, dark = 90, light = 10 },
 	TextDim = { chroma = MUTED, dark = 78, light = 35 },
-	OnInk = { chroma = NEUTRAL, dark = 8, light = 100 },
 	Line = { chroma = NEUTRAL, dark = 22, light = 88 },
+	Handle = { chroma = NEUTRAL, dark = 45, light = 70 },
 	InkDeep = { chroma = NEUTRAL, dark = 8, light = 8 },
 	InkPale = { chroma = NEUTRAL, dark = 100, light = 100 },
 	Good = { chroma = VIVID, hue = GOOD_HUE, dark = 30, light = 90 },
@@ -95,7 +104,7 @@ local RULES: { Rule } = {
 	{
 		selector = "ScrollingFrame",
 		priority = 0,
-		properties = { ScrollBarThickness = 0 },
+		properties = { ScrollBarThickness = Layout.ScrollBar, ScrollBarImageColor3 = "$Handle" },
 	},
 
 	{ selector = ".Panel", priority = 1, properties = { BackgroundTransparency = 0, BackgroundColor3 = "$Surface" } },
@@ -103,10 +112,13 @@ local RULES: { Rule } = {
 	{ selector = ".Card::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 12) } },
 	{ selector = ".Raised", priority = 2, properties = { BackgroundColor3 = "$Raised" } },
 
-	{ selector = ".Text", priority = 1, properties = { TextColor3 = "$Text", FontFace = REGULAR, TextSize = 16 } },
+	{
+		selector = ".Text",
+		priority = 1,
+		properties = { TextColor3 = "$Text", FontFace = REGULAR, TextSize = BODY_SIZE },
+	},
 	{ selector = ".TextDim", priority = 2, properties = { TextColor3 = "$TextDim" } },
-	{ selector = ".TextOnInk", priority = 2, properties = { TextColor3 = "$OnInk" } },
-	{ selector = ".TextSmall", priority = 2, properties = { TextSize = 14 } },
+	{ selector = ".TextSmall", priority = 2, properties = { TextSize = SMALL_SIZE } },
 	{ selector = ".TextStrong", priority = 2, properties = { FontFace = MEDIUM } },
 	{ selector = ".TextTitle", priority = 2, properties = { FontFace = MEDIUM, TextSize = 18 } },
 
@@ -118,7 +130,7 @@ local RULES: { Rule } = {
 			BackgroundColor3 = "$Control",
 			TextColor3 = "$Text",
 			FontFace = MEDIUM,
-			TextSize = 16,
+			TextSize = BODY_SIZE,
 		},
 	},
 	{ selector = ".Button::UICorner, .Field::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 10) } },
@@ -147,7 +159,7 @@ local RULES: { Rule } = {
 	{
 		selector = ".Badge",
 		priority = 3,
-		properties = { BackgroundTransparency = 0, FontFace = MEDIUM, TextSize = 14 },
+		properties = { BackgroundTransparency = 0, FontFace = MEDIUM, TextSize = SMALL_SIZE },
 	},
 	{ selector = ".Badge::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 8) } },
 	{
@@ -168,10 +180,17 @@ local RULES: { Rule } = {
 
 	{ selector = ".Progress", priority = 1, properties = { BackgroundTransparency = 0, BackgroundColor3 = "$Accent" } },
 	{ selector = ".Ink", priority = 1, properties = { BackgroundTransparency = 0 } },
-	{ selector = ".Wash", priority = 1, properties = { BackgroundTransparency = 0.85 } },
-	{ selector = ".Marker", priority = 1, properties = { BackgroundTransparency = 0.35 } },
 	{ selector = ".Ink::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 4) } },
-	{ selector = ".Grip", priority = 1, properties = { BackgroundColor3 = "$TextDim" } },
+	{ selector = ".GridLine", priority = 1, properties = { BackgroundTransparency = 0, BackgroundColor3 = "$Line" } },
+	{ selector = ".Grip", priority = 1, properties = { BackgroundTransparency = 0, BackgroundColor3 = "$Handle" } },
+	{ selector = ".Splitter:Hover > .Grip", priority = 2, properties = { BackgroundColor3 = "$TextDim" } },
+	{ selector = ".GripDragging", priority = 3, properties = { BackgroundColor3 = "$Accent" } },
+	{
+		selector = ".StripColumn:Hover",
+		priority = 2,
+		properties = { BackgroundTransparency = 0, BackgroundColor3 = "$ControlHover" },
+	},
+	{ selector = ".StripColumn::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 4) } },
 	{ selector = ".Grip::UICorner", priority = 1, properties = { CornerRadius = UDim.new(0, 2) } },
 
 	{ selector = ".TextOnPale", priority = 2, properties = { TextColor3 = "$InkDeep" } },
@@ -184,6 +203,10 @@ local RULES: { Rule } = {
 }
 
 local Style = {}
+
+Style.BODY = table.freeze({ font = REGULAR, size = BODY_SIZE }) :: TextStyle
+Style.STRONG = table.freeze({ font = MEDIUM, size = BODY_SIZE }) :: TextStyle
+Style.SMALL_STRONG = table.freeze({ font = MEDIUM, size = SMALL_SIZE }) :: TextStyle
 
 Style.dark = Flux.context(true :: Flux.Reactive<boolean>)
 

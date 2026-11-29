@@ -4,12 +4,13 @@
 --[=[
 	Plot: the chart's plot area, drawn by PlotPixels into EditableImage tiles. One progress spring moves every
 	trace from start to target, and traces are keyed by CaseRows.keyOf, so a new bench replaces its curves rather
-	than morphing them. Pixel buffers match the image, not the plot, because WritePixelsBuffer takes exactly
-	the size it writes; images grow in IMAGE_HEIGHT_STEP steps, so a height change alone allocates nothing
+	than morphing them. The histogram fills the part of the width its span gives, so the plot can share a time scale
+	with the bars. Pixel buffers match the image, not the plot, because WritePixelsBuffer takes exactly the size it
+	writes; images grow in IMAGE_HEIGHT_STEP steps, so a height change alone allocates nothing
 
 	Return type: the Plot component
 	Example usage:
-		Plot({ rows = shownRows, top = top, bench = bench })
+		Plot({ rows = shownRows, peakShare = peakShare, bench = bench, span = span, columns = columns })
 --]=]
 
 local AssetService = game:GetService("AssetService")
@@ -18,6 +19,7 @@ local Flux = require("../../Packages/Flux")
 local CreateInstance = require("../../Studio/CreateInstance")
 local PlotPixels = require("../../Util/PlotPixels")
 local CaseRows = require("../CaseRows")
+local Layout = require("../Layout")
 local Motion = require("../Motion")
 local Style = require("../Style")
 local Tooltip = require("../Tooltip")
@@ -49,8 +51,10 @@ type Canvas = {
 	pixels: buffer,
 	tiles: { Tile },
 	rows: { Row },
-	top: number,
+	peakShare: number,
 	bench: string?,
+	span: NumberRange,
+	columns: number,
 	traces: { Trace },
 	frames: { PlotPixels.Curve },
 	edges: { number },
@@ -67,9 +71,8 @@ local IMAGE_HEIGHT_STEP = 128
 local LINE = 3
 local SHADE = 0.12
 local MARKER_FADE = 0.55
-local COLUMNS = 6
-local LEVELS = 5
 local HOVER_LEVEL = 1
+local NARROWEST = 1e-9
 
 local function packed(color: Color3): number
 	return PlotPixels.Pack(math.round(color.R * 255), math.round(color.G * 255), math.round(color.B * 255))
@@ -105,7 +108,8 @@ end
 
 local function curveOf(
 	row: Row,
-	top: number,
+	peakShare: number,
+	span: NumberRange,
 	width: number,
 	height: number,
 	card: Color3,
@@ -117,11 +121,11 @@ local function curveOf(
 	local tops = table.create(#histogram.Bins, height)
 	for bin, share in histogram.Bins do
 		if share > 0 then
-			tops[bin] = math.floor((1 - math.sqrt(share / top)) * (height - LINE))
+			tops[bin] = math.floor((1 - math.sqrt(share / peakShare)) * (height - LINE))
 		end
 	end
 
-	local range = math.max(histogram.High - histogram.Low, 1e-9)
+	local range = math.max(histogram.High - histogram.Low, NARROWEST)
 	local reach = math.clamp((row.case.Stats.Median - histogram.Low) / range, 0, 1)
 	local medianBin = math.clamp(math.floor(reach * #histogram.Bins) + 1, 1, #histogram.Bins)
 
@@ -131,7 +135,7 @@ local function curveOf(
 		Blue = math.round(color.B * 255),
 		Color = packed(color),
 		MarkerColor = packed(color:Lerp(card, MARKER_FADE)),
-		MarkerColumn = math.floor(reach * (width - 1)),
+		MarkerColumn = math.floor((span.Min + reach * (span.Max - span.Min)) * (width - 1)),
 		MarkerTop = tops[medianBin],
 		Tops = tops,
 	}
@@ -145,7 +149,12 @@ local function describeAt(canvas: Canvas, holder: Frame, pointer: Vector2): Tool
 
 	local count = #first.case.Histogram.Bins
 	local at = pointer - holder.AbsolutePosition
-	local bin = math.clamp(math.floor(at.X / canvas.width * count) + 1, 1, count)
+	local span = canvas.span
+	local fraction = (at.X / canvas.width - span.Min) / math.max(span.Max - span.Min, NARROWEST)
+	if fraction < 0 or fraction > 1 then
+		return nil
+	end
+	local bin = math.clamp(math.floor(fraction * count) + 1, 1, count)
 	local y = at.Y * canvas.height / math.max(holder.AbsoluteSize.Y, 1)
 
 	local hits: { Hit } = {}
@@ -239,12 +248,13 @@ local function blend(
 	into.MarkerTop = math.floor(start.MarkerTop + (target.MarkerTop - start.MarkerTop) * progress + 0.5)
 end
 
-local function edgesOf(traces: { Trace }, width: number): { number }
+local function edgesOf(traces: { Trace }, width: number, span: NumberRange): { number }
 	local first = traces[1]
 	local count = if first then math.max(#first.target.Tops, #first.start.Tops) else 0
 	local edges = table.create(count + 1, 0)
 	for bin = 0, count do
-		edges[bin + 1] = math.floor(bin / math.max(count, 1) * width)
+		local fraction = span.Min + bin / math.max(count, 1) * (span.Max - span.Min)
+		edges[bin + 1] = math.floor(fraction * width)
 	end
 	return edges
 end
@@ -256,7 +266,7 @@ local function setTraces(canvas: Canvas, traces: { Trace })
 	end
 	canvas.traces = traces
 	canvas.frames = frames
-	canvas.edges = edgesOf(traces, canvas.width)
+	canvas.edges = edgesOf(traces, canvas.width, canvas.span)
 end
 
 local function fit(canvas: Canvas, holder: Frame, width: number, height: number)
@@ -302,18 +312,18 @@ local function fit(canvas: Canvas, holder: Frame, width: number, height: number)
 	setTraces(canvas, canvas.traces)
 end
 
-local function paintOf(isDark: boolean): PlotPixels.Paint
+local function paintOf(isDark: boolean, columns: number): PlotPixels.Paint
 	return {
 		Card = packed(Style.tokenAt("Card", isDark)),
 		Grid = packed(Style.tokenAt("Line", isDark)),
 		Line = LINE,
 		Shade = SHADE,
-		Columns = COLUMNS,
-		Levels = LEVELS,
+		Columns = columns,
+		Levels = Layout.PlotLevels,
 	}
 end
 
-local function retarget(canvas: Canvas, rows: { Row }, top: number, bench: string?, isDark: boolean): boolean
+local function retarget(canvas: Canvas, rows: { Row }, peakShare: number, bench: string?, isDark: boolean): boolean
 	local width = canvas.width
 	local height = canvas.height
 
@@ -327,7 +337,7 @@ local function retarget(canvas: Canvas, rows: { Row }, top: number, bench: strin
 	local isMoving = false
 	for index, row in rows do
 		local key = CaseRows.keyOf(bench, row)
-		local target = curveOf(row, top, width, height, card, isDark)
+		local target = curveOf(row, peakShare, canvas.span, width, height, card, isDark)
 		local shown = onScreen[key]
 		local start = if shown then shown else flatCurve(target, height)
 		isMoving = isMoving or not shown or not isSameShape(shown, target)
@@ -353,9 +363,9 @@ local function retarget(canvas: Canvas, rows: { Row }, top: number, bench: strin
 	end
 
 	canvas.rows = rows
-	canvas.top = top
+	canvas.peakShare = peakShare
 	canvas.bench = bench
-	canvas.paint = paintOf(isDark)
+	canvas.paint = paintOf(isDark, canvas.columns)
 	setTraces(canvas, traces)
 	return isMoving
 end
@@ -366,11 +376,12 @@ local function refreshTargets(canvas: Canvas, isDark: boolean)
 		if trace.isLeaving then
 			trace.target = flatCurve(trace.target, canvas.height)
 		else
-			trace.target = curveOf(canvas.rows[index], canvas.top, canvas.width, canvas.height, card, isDark)
+			trace.target =
+				curveOf(canvas.rows[index], canvas.peakShare, canvas.span, canvas.width, canvas.height, card, isDark)
 		end
 		trace.frame = frameOf(trace.target, canvas.height)
 	end
-	canvas.paint = paintOf(isDark)
+	canvas.paint = paintOf(isDark, canvas.columns)
 	setTraces(canvas, canvas.traces)
 end
 
@@ -411,7 +422,13 @@ local function draw(canvas: Canvas, progress: number)
 	end
 end
 
-local function Plot(props: { rows: Flux.Node<{ Row }>, top: Flux.Node<number>, bench: () -> string? }): Frame
+local function Plot(props: {
+	rows: Flux.Node<{ Row }>,
+	peakShare: Flux.Node<number>,
+	bench: () -> string?,
+	span: () -> NumberRange,
+	columns: () -> number,
+}): Frame
 	local isDark = Style.dark:get()
 
 	local holder = new "Frame" {
@@ -430,8 +447,10 @@ local function Plot(props: { rows: Flux.Node<{ Row }>, top: Flux.Node<number>, b
 		pixels = buffer.create(0),
 		tiles = {},
 		rows = {},
-		top = 0,
+		peakShare = 0,
 		bench = nil,
+		span = NumberRange.new(0, 1),
+		columns = Layout.PlotColumns,
 		traces = {},
 		frames = {},
 		edges = {},
@@ -448,8 +467,10 @@ local function Plot(props: { rows: Flux.Node<{ Row }>, top: Flux.Node<number>, b
 
 	Flux.effect(function()
 		local rows = props.rows()
-		local top = props.top()
+		local peakShare = props.peakShare()
 		local bench = props.bench()
+		local span = props.span()
+		local columns = props.columns()
 		local dark = Flux.read(isDark)
 		local width = math.floor(size().X)
 		local height = math.min(math.floor(size().Y), LONGEST_SIDE)
@@ -457,10 +478,12 @@ local function Plot(props: { rows: Flux.Node<{ Row }>, top: Flux.Node<number>, b
 			return
 		end
 
+		canvas.span = span
+		canvas.columns = columns
 		fit(canvas, holder, width, height)
-		if rows == canvas.rows and top == canvas.top and bench == canvas.bench then
+		if rows == canvas.rows and peakShare == canvas.peakShare and bench == canvas.bench then
 			refreshTargets(canvas, dark)
-		elseif retarget(canvas, rows, top, bench, dark) then
+		elseif retarget(canvas, rows, peakShare, bench, dark) then
 			Motion.restart(progress)
 		else
 			progress:snap(1)

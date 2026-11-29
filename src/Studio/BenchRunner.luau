@@ -4,8 +4,8 @@
 --[=[
 	BenchRunner: runs one bench from start to finish: load it, time every size, record its spans, work out the results
 	and store the run in History. A run that would take over ASK_FROM_SECONDS first asks Confirm for the round count
-	to use, or nil to cancel. It yields, so call it from its own thread. A run that is too noisy or fails a rule is
-	rejected and not stored. A failed or rejected run returns the reason as its second value
+	to use, or nil to cancel. It yields, so call it from its own thread. A run that fails a rule is rejected and not
+	stored; a noisy run is kept, and Results marks it. A failed or rejected run returns the reason as its second value
 
 	Return type: the BenchRunner module table
 	Example usage:
@@ -115,15 +115,10 @@ end
 local function Rejections(Sizes: { Results.SizeRecord }): string?
 	local Lines: { string } = {}
 	for _, Size in Sizes do
-		local Noisy = Results.NoiseProblem(Size)
-		if Noisy then
-			table.insert(Lines, `Run rejected at size {Size.Size}. {Noisy}`)
-		end
-
 		for _, Rule in Size.Rules do
 			if Rule.Status ~= "pass" then
 				local Reason = if Rule.Message == "" then "" else `: {Rule.Message}`
-				table.insert(Lines, `Run rejected at size {Size.Size}. {Rule.Name} did not pass{Reason}`)
+				table.insert(Lines, `Rejected at {Size.Label}: "{Rule.Name}" failed{Reason}`)
 			end
 		end
 	end

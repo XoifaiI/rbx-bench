@@ -3,16 +3,18 @@
 
 --[=[
 	Dock: Puts the panel into the plugin's dock widget: its state, the Studio theme, a refresh whenever the widget is shown
-	and, in a dev build, the `Debug` BindableFunction that drives the panel from outside. Returns the undock
+	and, in a dev build, the `Debug` BindableFunction that drives the panel from outside. Returns the undock, and the
+	action that creates a bench from the Explorer selection
 
 	Return type: the Dock function
 	Example usage:
-		local Undock = Dock(Widget, Services.New(plugin, BenchSource), IsDev)
+		local Undock, CreateBench = Dock(Widget, Services.New(plugin, BenchSource), IsDev)
 --]=]
 
 local Flux = require("../Packages/Flux")
 local App = require("./App")
 local CaseRows = require("./CaseRows")
+local BenchFolder = require("../Studio/BenchFolder")
 local CreateInstance = require("../Studio/CreateInstance")
 local Services = require("../Studio/Services")
 local State = require("./State")
@@ -113,7 +115,12 @@ local function debugCommands(
 
 		show = function(name: string)
 			state.showCase(name)
-			return state.selectedCase:peek()
+			return state.pickedCases:peek()
+		end,
+
+		toggle = function(name: string)
+			state.toggleCase(name)
+			return state.pickedCases:peek()
 		end,
 
 		answer = function(wanted: number?)
@@ -155,6 +162,7 @@ local function debugCommands(
 				barsHeight = state.barsHeight:peek(),
 				progress = state.progress:peek(),
 				message = state.message:peek(),
+				failureLine = state.failureLine:peek(),
 				runs = #state.runs:peek(),
 				record = state.selectedRun:peek(),
 			}
@@ -162,7 +170,7 @@ local function debugCommands(
 	}
 end
 
-local function Dock(widget: DockWidgetPluginGui, services: Services.Services, isDev: boolean): () -> ()
+local function Dock(widget: DockWidgetPluginGui, services: Services.Services, isDev: boolean): (() -> (), () -> ())
 	Style.claim()
 
 	local studio = settings().Studio
@@ -197,7 +205,10 @@ local function Dock(widget: DockWidgetPluginGui, services: Services.Services, is
 		end
 	end
 
-	return function()
+	local unwatch = BenchFolder.Watch(state.refresh)
+
+	local function undock()
+		unwatch()
 		for _, connection in connections do
 			connection:Disconnect()
 		end
@@ -205,6 +216,8 @@ local function Dock(widget: DockWidgetPluginGui, services: Services.Services, is
 			unmount()
 		end
 	end
+
+	return undock, state.create
 end
 
 return Dock

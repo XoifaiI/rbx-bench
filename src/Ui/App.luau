@@ -3,8 +3,8 @@
 
 --[=[
 	App: the panel: toolbar, bench list, chart, progress line, failure message and hover card. `mount` puts it into a
-	ScreenGui or plugin widget and returns the unmount. The failure message's slot holds the gap above it, so the
-	slot can grow from nothing without the panel jumping
+	ScreenGui or plugin widget and returns the unmount. Studio draws a 1 pixel line along the top of a dock widget,
+	so the top inset there is one less
 
 	Return type: the App module table
 	Example usage:
@@ -14,6 +14,7 @@
 local Flux = require("../Packages/Flux")
 local BenchList = require("./Views/BenchList")
 local Chart = require("./Views/Chart")
+local Failure = require("./Views/Failure")
 local Components = require("./Components")
 local Layout = require("./Layout")
 local Motion = require("./Motion")
@@ -35,10 +36,11 @@ local SHORTEST_WIDE = 280
 local NARROWEST = 480
 local SHORTEST_STACKED = 600
 local PROGRESS_HEIGHT = 3
+local STUDIO_TOP_LINE = 1
 
 local App = {}
 
-local function Panel(state: State.State, tooltip: Tooltip.Tooltip): Frame
+local function Panel(state: State.State, tooltip: Tooltip.Tooltip, topLine: number): Frame
 	return Tooltip.context:provide(tooltip, function()
 		local root = new "Frame" {
 			Name = "Bench",
@@ -60,11 +62,6 @@ local function Panel(state: State.State, tooltip: Tooltip.Tooltip): Frame
 
 		local rows = CaseRows.ranked(state)
 
-		local failure = Motion.fade(function(): string?
-			local text = state.message()
-			return if text ~= "" then text else nil
-		end)
-
 		local progressWidth = Motion.followWithin(function(): unknown
 			return state.running()
 		end, function(): number
@@ -75,31 +72,6 @@ local function Panel(state: State.State, tooltip: Tooltip.Tooltip): Frame
 			return if state.running() then 1 else 0
 		end, Motion.CHROME)
 
-		local message = Components.Card({
-			Name = "Message",
-			AutomaticSize = Enum.AutomaticSize.Y,
-			Position = UDim2.fromOffset(0, Layout.Gap),
-			Size = UDim2.fromScale(1, 0),
-			__TAG = { "Message" },
-			BackgroundTransparency = function()
-				return 1 - failure.shown()
-			end,
-
-			Text({
-				text = function()
-					return failure.last() or ""
-				end,
-				tags = { "TextOnBad" },
-				AutomaticSize = Enum.AutomaticSize.Y,
-				Size = UDim2.fromScale(1, 0),
-				TextWrapped = true,
-				TextTransparency = function()
-					return 1 - failure.shown()
-				end,
-			}),
-		})
-		local messageSize = Flux.property(message, "AbsoluteSize")
-
 		return Flux.edit(root) {
 			new "Frame" {
 				Name = "Content",
@@ -108,7 +80,7 @@ local function Panel(state: State.State, tooltip: Tooltip.Tooltip): Frame
 					return not tooSmall()
 				end,
 
-				Flux.padding(Layout.Inset),
+				Flux.padding({ x = Layout.Inset, bottom = Layout.Inset, top = Layout.Inset - topLine }),
 				Flux.list(),
 
 				Toolbar({
@@ -149,18 +121,7 @@ local function Panel(state: State.State, tooltip: Tooltip.Tooltip): Frame
 					},
 				},
 
-				new "Frame" {
-					Name = "MessageSlot",
-					ClipsDescendants = true,
-					Size = function()
-						return UDim2.new(1, 0, 0, failure.shown() * (messageSize().Y + Layout.Gap))
-					end,
-					Visible = function()
-						return Motion.isVisible(failure.shown)
-					end,
-
-					message,
-				},
+				Failure({ state = state }),
 			},
 
 			new "Frame" {
@@ -183,7 +144,13 @@ local function Panel(state: State.State, tooltip: Tooltip.Tooltip): Frame
 			}),
 
 			RunDialog({ state = state }),
-			Tooltip.Layer({ tooltip = tooltip, root = root }),
+			Tooltip.Layer({
+				tooltip = tooltip,
+				root = root,
+				isCovered = function(): boolean
+					return state.question() ~= nil
+				end,
+			}),
 		}
 	end)
 end
@@ -197,7 +164,8 @@ function App.mount(
 	return Flux.mount(function()
 		Style.mount(layer, isDark)
 		return Style.dark:provide(isDark, function()
-			return Panel(state, tooltip or Tooltip.new())
+			local topLine = if layer:IsA("DockWidgetPluginGui") then STUDIO_TOP_LINE else 0
+			return Panel(state, tooltip or Tooltip.new(), topLine)
 		end)
 	end, layer)
 end

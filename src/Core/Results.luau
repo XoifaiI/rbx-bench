@@ -3,7 +3,9 @@
 
 --[=[
 	Results: turns one size's measurement into its result record: statistics and a verdict per case, span shares,
-	metric values and rule results. It also decides when a run is too noisy to keep. A case's spans are listed
+	metric values and rule results. It also decides when a run counts as noisy. A case's Ratio is its median over
+	the baseline's, the numbers the panel shows, so ranking and badge agree; whether the difference is real comes
+	from the round-by-round comparison, and a case whose two answers point opposite ways is a tie. Spans are listed
 	parent before child, in the order each first ran, with Depth 1 for a span that ran inside no other. A case's
 	output matches the baseline's when they are equal, both NaN, buffers of the same bytes, or tables whose keys
 	and values match in turn; tables that refer back to themselves compare without looping
@@ -78,21 +80,12 @@ local HISTOGRAM_BINS = 120
 local TAIL_SHOWN = 0.25
 local ROOT_NODE = 1
 local NOISE_LIMIT = 0.05
+local NARROWEST_MEDIAN = 1e-9
 
 local Results = {}
 
-function Results.NoiseProblem(Record: SizeRecord): string?
-	if Record.Noise <= NOISE_LIMIT then
-		return nil
-	end
-	return string.format(
-		'Too noisy to trust: the two timings of "%s" taken in each round differ by %.1f%%, and a run is kept only up to %.1f%%. '
-			.. "Close other programs, let Studio finish what it is doing and run again. "
-			.. "If every run is rejected, the baseline is too quick or too irregular to time.",
-		Record.Baseline,
-		Record.Noise * 100,
-		NOISE_LIMIT * 100
-	)
+function Results.IsNoisy(Record: SizeRecord): boolean
+	return Record.Noise > NOISE_LIMIT
 end
 
 function Results.CaseNamed(Record: SizeRecord, Name: string): CaseRecord?
@@ -308,8 +301,12 @@ function Results.Judge(
 		local Ratio = 1
 		if Index ~= Baseline then
 			local Comparison = Stats.Compare(Samples, Measurement.Samples[Baseline], Noise)
-			Ratio = Comparison.Ratio
-			Verdict = if not Comparison.Significant then "tie" elseif Ratio < 1 then "faster" else "slower"
+			Ratio = Summary.Median / math.max(Summaries[Baseline].Median, NARROWEST_MEDIAN)
+			local IsAgreed = (Ratio < 1) == (Comparison.Ratio < 1)
+			Verdict = if not Comparison.Significant or not IsAgreed
+				then "tie"
+				elseif Ratio < 1 then "faster"
+				else "slower"
 		end
 
 		Record.Cases[Index] = {

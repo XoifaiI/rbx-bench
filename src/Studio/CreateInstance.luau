@@ -3,7 +3,8 @@
 
 --[=[
 	CreateInstance: builds one Instance from its class name and a table of properties, typed off the class name so a
-	wrong property or value is a type error. Instances lists only the classes this plugin creates
+	wrong property or value is a type error. Parent is set last, so listeners see the finished instance. Instances
+	lists only the classes this plugin creates
 
 	Return type: the CreateInstance module table
 	Example usage:
@@ -77,12 +78,17 @@ local CreateInstance = {}
 function CreateInstance.Create<T>(ClassName: ClassNames & T, Properties: ExportProperties<T>?): ToClass<T>
 	local Object: Instance = Instance.new(ClassName :: any)
 
-	if Properties then
-		for Key, Value in Properties :: { [string]: any } do
+	if not Properties then
+		return Object :: any
+	end
+
+	local Given = Properties :: { [string]: any }
+	for Key, Value in Given do
+		if Key ~= "Parent" then
 			(Object :: any)[Key] = Value
 		end
 	end
-
+	Object.Parent = Given.Parent
 	return Object :: any
 end
 

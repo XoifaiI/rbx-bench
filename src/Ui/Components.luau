@@ -20,6 +20,9 @@ export type Tone = "Accent" | "Good" | "Bad" | "Neutral"
 
 local BADGE_HEIGHT = 24
 local BADGE_INSET = 8
+local SHADOW_OPACITY = 0.45
+local SHADOW_BLUR = 18
+local SHADOW_DROP = 6
 
 local TEXT_OWN = {
 	text = Flux.prop() :: Flux.Reactive<string>,
@@ -107,11 +110,26 @@ function Components.Badge(props: { text: Flux.Reactive<string>, tone: () -> Tone
 	}
 end
 
+function Components.badgeWidth(textWidth: number): number
+	return textWidth + BADGE_INSET * 2
+end
+
 function Components.Card(props: Flux.Props<"Frame">): Frame
 	return Flux.edit(new "Frame" {
 		__TAG = { "Card" },
 		Flux.padding(Layout.Inset),
 	})(props)
+end
+
+function Components.Shadow(shown: Flux.Spring<number>): UIShadow
+	return new "UIShadow" {
+		Color = Color3.new(0, 0, 0),
+		BlurRadius = UDim.new(0, SHADOW_BLUR),
+		Offset = UDim2.fromOffset(0, SHADOW_DROP),
+		Transparency = function()
+			return 1 - SHADOW_OPACITY * shown()
+		end,
+	}
 end
 
 function Components.Scroller(props: Flux.Props<"ScrollingFrame">): ScrollingFrame
