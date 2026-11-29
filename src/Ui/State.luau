@@ -209,6 +209,7 @@ function State.new(services: Services.Services): State
 		local entry = BenchFolder.Create(services.BenchSource, services.SelectedModules())
 		entries(BenchFolder.List())
 		select(entry.Path)
+		services.SelectModule(entry.Module)
 		services.OpenScript(entry.Module)
 	end
 

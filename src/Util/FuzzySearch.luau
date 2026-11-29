@@ -26,7 +26,7 @@ local NOT_A_SWAP = PER_EDIT / 2
 local MID_WORD_MISS = PER_EDIT / 4
 
 local ONE_EDIT_FROM = 3
-local TWO_EDITS_FROM = 8
+local TWO_EDITS_FROM = 6
 local LONGEST_NEAR_MISS = 32
 
 local OTHER = 0

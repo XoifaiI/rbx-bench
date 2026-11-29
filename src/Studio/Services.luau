@@ -3,7 +3,7 @@
 
 --[=[
 	Services: what the panel needs from the plugin: the saved runs, the remembered round count, the Bench module to
-	install into a place, a way to open a script in the editor, and the ModuleScripts selected in the Explorer
+	install into a place, ways to open or select a script, and the ModuleScripts selected in the Explorer
 
 	Return type: the Services module table
 	Example usage:
@@ -20,6 +20,7 @@ export type Services = {
 	Preferences: Preferences.Preferences,
 	BenchSource: ModuleScript,
 	OpenScript: (Module: ModuleScript, Line: number?) -> (),
+	SelectModule: (Module: ModuleScript) -> (),
 	SelectedModules: () -> { ModuleScript },
 }
 
@@ -32,6 +33,9 @@ function Services.New(Plugin: Plugin, BenchSource: ModuleScript): Services
 		BenchSource = BenchSource,
 		OpenScript = function(Module: ModuleScript, Line: number?)
 			Plugin:OpenScript(Module, Line or 1)
+		end,
+		SelectModule = function(Module: ModuleScript)
+			Selection:Set({ Module })
 		end,
 		SelectedModules = function(): { ModuleScript }
 			local Modules: { ModuleScript } = {}
