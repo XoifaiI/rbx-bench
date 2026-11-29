@@ -3,7 +3,8 @@
 
 --[=[
 	App: the panel: toolbar, bench list, chart, failure message and hover card. `mount` puts it into a
-	ScreenGui or dock widget and returns the unmount. A dock widget's top inset is one less, for Studio's 1 px line
+	ScreenGui or dock widget and returns the unmount. A dock widget's top inset is one less, for Studio's 1 px line.
+	The left and right arrow keys step through runs while the pointer is over the panel
 
 	Return type: the App module table
 	Example usage:
@@ -36,6 +37,11 @@ local NARROWEST = 480
 local SHORTEST_STACKED = 600
 local PROGRESS_HEIGHT = 3
 local STUDIO_TOP_LINE = 1
+
+local RUN_STEP: { [Enum.KeyCode]: number } = {
+	[Enum.KeyCode.Left] = -1,
+	[Enum.KeyCode.Right] = 1,
+}
 
 local App = {}
 
@@ -71,7 +77,23 @@ local function Panel(state: State.State, tooltip: Tooltip.Tooltip, topLine: numb
 			return if state.running() then 1 else 0
 		end, Motion.CHROME)
 
+		local function isTyping(): boolean
+			for _, box in root:QueryDescendants("TextBox") do
+				if (box :: TextBox):IsFocused() then
+					return true
+				end
+			end
+			return false
+		end
+
 		return Flux.edit(root) {
+			InputBegan = function(input: InputObject)
+				local step = RUN_STEP[input.KeyCode]
+				if step and not isTyping() then
+					state.showRun(state.runIndex:peek() + step)
+				end
+			end,
+
 			new "Frame" {
 				Name = "Content",
 				Size = UDim2.fromScale(1, 1),

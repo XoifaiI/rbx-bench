@@ -20,6 +20,7 @@ local Motion = require("../Motion")
 local Plot = require("./Plot")
 local Results = require("../../Core/Results")
 local State = require("../State")
+local Tooltip = require("../Tooltip")
 
 local new = Flux.new
 local Text = Components.Text
@@ -271,6 +272,14 @@ local function Chart(props: { state: State.State, rows: Flux.Node<{ Row }>, size
 		Name = "Bars",
 	}
 	local barsSize = Flux.property(bars, "AbsoluteSize")
+
+	local medians = Components.Scroller({
+		Name = "Medians",
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		AutomaticCanvasSize = Enum.AutomaticSize.None,
+	})
+	Tooltip.dismissOnScroll(medians)
 
 	local peakShare = Flux.computed(function(): number
 		local peak = 0
@@ -550,11 +559,7 @@ local function Chart(props: { state: State.State, rows: Flux.Node<{ Row }>, size
 					ZIndex = 1,
 				},
 
-				Components.Scroller({
-					Name = "Medians",
-					Size = UDim2.fromScale(1, 1),
-					ZIndex = 2,
-					AutomaticCanvasSize = Enum.AutomaticSize.None,
+				Flux.edit(medians) {
 					CanvasSize = function()
 						return UDim2.fromOffset(0, reservedHeight())
 					end,
@@ -574,7 +579,7 @@ local function Chart(props: { state: State.State, rows: Flux.Node<{ Row }>, size
 							onGone = forget,
 						})
 					end),
-				}),
+				},
 			},
 
 			TimeLabels("BarTimes", barTicks, hasContent, besideAxis),

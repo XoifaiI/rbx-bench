@@ -329,6 +329,16 @@ function PlotPixels.Draw(
 			Previous = Y
 			Bin += 1
 		end
+
+		if Previous < Height then
+			local Left = math.max(math.min(Edges[Count + 1], Width - Line), 0) * 4
+			local Right = math.min(Left + Line * 4, Width * 4) - 4
+			for Row = math.max(Previous, 0) * RowBytes, (Height - 1) * RowBytes, RowBytes do
+				for At = Row + Left, Row + Right, 4 do
+					buffer.writeu32(Pixels, At, Color)
+				end
+			end
+		end
 	end
 end
 

@@ -127,6 +127,20 @@ function Tooltip.track(object: GuiObject, level: number, describeAt: (pointer: V
 	wire(object, level, describeAt, true)
 end
 
+function Tooltip.dismissOnScroll(scroller: ScrollingFrame)
+	local tooltip = Tooltip.context:get()
+	local position = Flux.property(scroller, "CanvasPosition")
+	local last = position:peek()
+	Flux.effect(function()
+		local now = position()
+		if now ~= last then
+			last = now
+			table.clear(tooltip.hovered)
+			tooltip.content:set(nil)
+		end
+	end)
+end
+
 function Tooltip.Layer(props: { tooltip: Tooltip, root: GuiObject, isCovered: () -> boolean }): CanvasGroup
 	local tooltip = props.tooltip
 	local isDark = Style.dark:get()
